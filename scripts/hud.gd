@@ -222,6 +222,16 @@ func _process(_delta: float) -> void:
 		st.append("Бафф урона x%.2f" % _player.buff_dmg)
 	if _player.shield_time > 0.0:
 		st.append("Бесконечность %.1f" % _player.shield_time)
+	if _player.stand_active:
+		st.append("Стенд активен")
+	if _player.persona != "":
+		st.append("Доппио %.1f" % _player.persona_time)
+	if _game != null and _game.time_stop_time > 0.0:
+		st.append("Время остановлено %.1f" % _game.time_stop_time)
+	if _game != null and _game.enemy_slow_time > 0.0:
+		st.append("Время замедлено %.1f" % _game.enemy_slow_time)
+	if _game != null and _game.no_attack_time > 0.0:
+		st.append("Враги не атакуют %.1f" % _game.no_attack_time)
 	if _player.reflect_time > 0.0:
 		st.append("Отражение %.1f" % _player.reflect_time)
 	if _game != null and _game.water_time > 0.0:

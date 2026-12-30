@@ -11,6 +11,9 @@ const VfxScript := preload("res://scripts/fx.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const LevelUpScript := preload("res://scripts/level_up_ui.gd")
 const SummonScript := preload("res://scripts/summon.gd")
+const StandScript := preload("res://scripts/stand.gd")
+const FlyLineScript := preload("res://scripts/fly_line.gd")
+const StatueScript := preload("res://scripts/statue.gd")
 
 var player: Node2D
 var enemies: Array = []
@@ -25,6 +28,16 @@ var boss: Node2D = null
 var boss_spawned := false
 var water_time := 0.0
 var water_dps := 0.0
+## «Остановка времени» Дио: враги и их снаряды заморожены.
+var time_stop_time := 0.0
+## «Доппио»: враги не атакуют.
+var no_attack_time := 0.0
+## «Замедление времени» Диаволо: враги двигаются медленнее.
+var enemy_slow_time := 0.0
+var enemy_slow_factor := 0.5
+var stand_node: Node2D = null
+var _pending_knives: Array = []
+var _stop_overlay: ColorRect
 
 var _pending_levels := 0
 var _choosing := false
@@ -260,6 +273,12 @@ func _build_vignette() -> CanvasLayer:
 	_water_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_water_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_water_overlay)
+	# слой остановленного времени (Дио)
+	_stop_overlay = ColorRect.new()
+	_stop_overlay.color = Color(0.45, 0.62, 1.0, 0.0)
+	_stop_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_stop_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_stop_overlay)
 	return layer
 
 
@@ -283,6 +302,7 @@ func _physics_process(delta: float) -> void:
 		return
 	time += delta
 	_hud.set_time(time)
+	_update_time_fx(delta)
 	_update_water(delta)
 	_update_shield_repel(delta)
 	_process_queue(delta)
@@ -362,7 +382,8 @@ func _run_scheduled(item: Dictionary) -> void:
 	match String(item.fn):
 		"multi_slash":
 			if is_instance_valid(args[0]):
-				_do_multi_slash_at(args[0], float(args[1]), args[2])
+				_do_multi_slash_at(args[0], float(args[1]), args[2],
+					bool(args[3]) if args.size() > 3 else false)
 		"melee_repeat":
 			if is_instance_valid(args[0]):
 				_melee_repeat(args[0], float(args[1]), args[2], float(args[3]))
@@ -371,6 +392,12 @@ func _run_scheduled(item: Dictionary) -> void:
 		"boss_line":
 			if is_instance_valid(args[0]):
 				say(args[0].global_position, String(args[1]), args[2])
+		"steamroller_drop":
+			_steamroller_drop(args[0], float(args[1]), float(args[2]), args[3])
+		"steamroller_hit":
+			_steamroller_hit(args[0], float(args[1]), float(args[2]), args[3])
+		"punch_fx":
+			_punch_burst(args[0], float(args[1]), args[2])
 		"end_win":
 			_end(true)
 		_:
@@ -407,7 +434,29 @@ func _update_shield_repel(delta: float) -> void:
 		var to: Vector2 = e.global_position - player.global_position
 		var d := to.length()
 		if d < 210.0 and d > 1.0:
-			e.pull_by(-to.normalized() * player.shield_repel * delta * 1.4)
+			e.pull_by(-to.normalized() * player.shield_repel * delta * 3.4)
+
+
+## Таймеры эффектов времени: остановка (Дио), «Доппио», замедление (Диаволо).
+func _update_time_fx(delta: float) -> void:
+	if time_stop_time > 0.0:
+		time_stop_time = maxf(0.0, time_stop_time - delta)
+		if time_stop_time <= 0.0:
+			# время пошло дальше: всё, что висело в воздухе, летит в цели
+			AudioManager.play_sfx("sfx_teleport", -5.0, 0.75)
+			if is_instance_valid(player):
+				spawn_vfx("ring", {"pos": player.global_position, "color": Color(1.0, 0.86, 0.4, 0.9),
+					"radius": 170.0, "width": 9.0, "life": 0.45})
+			_launch_knives()
+	if no_attack_time > 0.0:
+		no_attack_time = maxf(0.0, no_attack_time - delta)
+	if enemy_slow_time > 0.0:
+		enemy_slow_time = maxf(0.0, enemy_slow_time - delta)
+	if _stop_overlay != null:
+		var target_a := 0.16 if time_stop_time > 0.0 else 0.0
+		var c: Color = _stop_overlay.color
+		c.a = move_toward(c.a, target_a, delta * 1.6)
+		_stop_overlay.color = c
 
 
 # ------------------------------------------------------------- спавн врагов
@@ -496,6 +545,181 @@ func _on_boss_killed(e: Node2D) -> void:
 
 func on_summon_expired(s: Node2D) -> void:
 	summons.erase(s)
+
+
+# ------------------------------------------------------------- стенды (Дио, Диаволо)
+
+## Призывает стенд рядом с игроком (пока активен — доступны способности 1–4).
+func spawn_stand(kind: String, duration: float, color: Color) -> void:
+	if is_instance_valid(stand_node):
+		stand_node.queue_free()
+		stand_node = null
+	var s := Node2D.new()
+	s.set_script(StandScript)
+	s.setup(self, {"kind": kind, "duration": duration, "color": color,
+		"pos": player.global_position + Vector2(0, -20)})
+	_summons_root.add_child(s)
+	stand_node = s
+	if is_instance_valid(player):
+		player.stand_active = true
+		player.stand_kind = kind
+		player.queue_redraw()
+
+
+func on_stand_expired(s: Node2D) -> void:
+	if s == stand_node:
+		stand_node = null
+		if is_instance_valid(player):
+			player.clear_stand()
+
+
+# ------------------------------------------------------------- остановка времени (Дио)
+
+func _stop_time(dur: float) -> void:
+	var first := time_stop_time <= 0.0
+	time_stop_time = maxf(time_stop_time, dur)
+	if first and is_instance_valid(player):
+		spawn_vfx("ring", {"pos": player.global_position, "color": Color(1.0, 0.88, 0.45, 0.95),
+			"radius": 300.0, "width": 14.0, "life": 0.7})
+		spawn_vfx("burst", {"pos": player.global_position, "color": Color(1.0, 0.88, 0.45, 0.8),
+			"radius": 220.0, "width": 10.0, "life": 0.6})
+		shake(7.0, 0.3)
+
+
+## Ножи Дио: зависают в воздухе на время остановки и летят в цели, когда время идёт.
+func _spawn_pending_knives(count: int, dmg_v: float, _col: Color) -> void:
+	if not is_instance_valid(player):
+		return
+	var pool := []
+	for e in enemies:
+		if is_instance_valid(e) and e.global_position.distance_to(player.global_position) <= 950.0:
+			pool.append(e)
+	var ktex: Texture2D = null
+	var kp := GameData.fx_path("knife")
+	if ResourceLoader.exists(kp):
+		ktex = load(kp)
+	for i in range(count):
+		var target := player.global_position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(200.0, 420.0)
+		if not pool.is_empty():
+			var e2: Node2D = pool[i % pool.size()]
+			target = e2.global_position
+		var a2 := randf() * TAU
+		var pos: Vector2 = target + Vector2.RIGHT.rotated(a2) * randf_range(150.0, 250.0)
+		pos.x = clampf(pos.x, 40.0, GameData.ARENA_SIZE - 40.0)
+		pos.y = clampf(pos.y, 40.0, GameData.ARENA_SIZE - 40.0)
+		var kdir: Vector2 = (target - pos).normalized()
+		_pending_knives.append({"pos": pos, "dir": kdir, "dmg": dmg_v})
+		if ktex != null:
+			spawn_vfx("sprite", {"pos": pos, "tex": ktex, "angle": kdir.angle(), "scale": 1.15,
+				"life": time_stop_time + 0.05, "color": Color(1, 1, 1), "hold": true})
+	AudioManager.play_sfx("sfx_knife", -4.0, 1.1)
+
+
+func _launch_knives() -> void:
+	if _pending_knives.is_empty():
+		return
+	AudioManager.play_sfx("sfx_knife", -2.0, 1.0)
+	for k in _pending_knives:
+		var pos: Vector2 = k.pos
+		var kdir: Vector2 = k.dir
+		spawn_vfx("puff", {"pos": pos, "color": Color(1.0, 0.9, 0.55, 0.9), "radius": 28.0,
+			"width": 4.0, "life": 0.2})
+		spawn_projectile({"pos": pos, "dir": kdir, "speed": 1250.0, "dmg": float(k.dmg), "pierce": 0,
+			"life": 1.4, "sprite": "knife", "scale": 1.15, "tint": Color(1, 1, 1), "homing": 0.0,
+			"radius": 18.0, "knock": 60.0})
+	_pending_knives.clear()
+
+
+# ------------------------------------------------------------- перемотка времени (Диаволо)
+
+## Симулирует sec секунд игры и перематывает время вперёд:
+## враги успевают подойти и получить удары, приходят новые, таймер бежит дальше.
+func _skip_time(sec: float) -> void:
+	if over or not is_instance_valid(player):
+		return
+	var ppos: Vector2 = player.global_position
+	var dps: float = float(player.basic.dmg) * player.dmg_mult * player.buff_dmg
+	var atk_rate: float = float(player.atk_mult) / maxf(float(player.basic.cd), 0.05)
+	var reach: float = float(player.basic.range) * float(player.area_mult) + 60.0
+	for e in enemies.duplicate():
+		if not is_instance_valid(e) or e.dead:
+			continue
+		var to: Vector2 = ppos - e.global_position
+		var dist := to.length()
+		if dist > 90.0:
+			var travel: float = float(e.speed) * sec * 0.75
+			var step: float = minf(travel, dist - 90.0)
+			e.global_position += to.normalized() * step
+		if e.global_position.distance_to(ppos) <= reach:
+			var dmg_v: float = dps * atk_rate * sec * 0.5
+			e.take_hit(dmg_v, {"from": ppos, "knock": 30.0})
+	# приходят враги, которые успели бы появиться за это время
+	var to_spawn: int = maxi(2, int(round(sec * 0.85)))
+	for i in range(to_spawn):
+		var ang := randf() * TAU
+		var rad := randf_range(430.0, 560.0)
+		spawn_enemy_at(String(loc.enemies[randi() % loc.enemies.size()]),
+			ppos + Vector2.RIGHT.rotated(ang) * rad)
+	# само время уходит вперёд
+	time += sec
+	if _hud != null:
+		_hud.set_time(time)
+
+
+# ------------------------------------------------------------- каток Дио и удары стенда
+
+func _steamroller_drop(pos: Vector2, rad: float, dmg_v: float, col: Color) -> void:
+	var tex_path := GameData.fx_path("steamroller")
+	if ResourceLoader.exists(tex_path):
+		spawn_vfx("drop", {"pos": pos, "tex": load(tex_path), "scale": 2.4, "angle": 0.22,
+			"width": 430.0, "life": 0.32, "color": Color(1, 1, 1)})
+	_schedule(0.32, "steamroller_hit", [pos, rad, dmg_v, col])
+
+
+func _steamroller_hit(pos: Vector2, rad: float, dmg_v: float, col: Color) -> void:
+	if over:
+		return
+	spawn_vfx("burst", {"pos": pos, "color": col, "radius": rad, "width": 16.0, "life": 0.6})
+	spawn_vfx("ring", {"pos": pos, "color": Color(1, 0.92, 0.6, 0.95), "radius": rad * 1.08,
+		"width": 10.0, "life": 0.5})
+	AudioManager.play_sfx("sfx_explosion", -2.0, 0.8)
+	shake(14.0, 0.45)
+	for e in enemies.duplicate():
+		if not is_instance_valid(e):
+			continue
+		if e.global_position.distance_to(pos) <= rad + e.body_radius:
+			e.take_hit(dmg_v, {"knock": 240.0, "from": pos, "stun": 1.2})
+			spawn_vfx("punch", {"pos": e.global_position, "color": col, "radius": 70.0, "life": 0.25,
+				"angle": randf() * TAU})
+	var tp := GameData.fx_path("steamroller")
+	if ResourceLoader.exists(tp):
+		spawn_vfx("sprite", {"pos": pos, "tex": load(tp), "scale": 2.4, "angle": 0.14, "life": 1.1,
+			"color": Color(1, 1, 1, 0.9), "hold": true})
+
+
+## Удар стенда в случайной точке зоны (МУДА МУДА МУДА!).
+func _punch_burst(center: Vector2, rad: float, col: Color) -> void:
+	if over:
+		return
+	var a := randf() * TAU
+	var rr := sqrt(randf()) * rad * 0.85
+	spawn_vfx("punch", {"pos": center + Vector2.RIGHT.rotated(a) * rr, "color": col,
+		"radius": randf_range(46.0, 88.0), "life": 0.18, "angle": randf() * TAU})
+	if randf() < 0.35:
+		AudioManager.play_sfx("sfx_punch", -11.0, 1.25)
+
+
+## Золотая статуя Нетеро: является на время атаки и проигрывает анимацию удара.
+func _spawn_statue(pp: Vector2, dir: Vector2, col: Color) -> void:
+	var pos: Vector2 = pp + dir * 88.0 + Vector2(0, -12)
+	pos.x = clampf(pos.x, 60.0, GameData.ARENA_SIZE - 60.0)
+	pos.y = clampf(pos.y, 60.0, GameData.ARENA_SIZE - 60.0)
+	var st := Node2D.new()
+	st.set_script(StatueScript)
+	st.setup({"pos": pos, "color": col, "scale": 1.0, "flip": dir.x < -0.15})
+	_fx_root.add_child(st)
+	spawn_vfx("ring", {"pos": pos, "color": Color(1.0, 0.88, 0.5, 0.85), "radius": 110.0,
+		"width": 7.0, "life": 0.35})
 
 
 # ------------------------------------------------------------- помощники эффектов
@@ -626,6 +850,9 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 	var slow := float(ab.get("slow", 0.0))
 	var freeze := float(ab.get("freeze", 0.0))
 	var stun := float(ab.get("stun", 0.0))
+	# Нетеро: перед атакой статуи она появляется и «проигрывает» удар
+	if ab.get("statue", false):
+		_spawn_statue(pp, dir, col)
 	match kind:
 		"melee":
 			var rng := float(ab.get("range", 110.0)) * am
@@ -650,8 +877,18 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 			var length := float(ab.get("length", 400.0)) * am
 			var width := float(ab.get("width", 70.0)) * am
 			AudioManager.play_sfx(ab.get("sfx", "sfx_beam"), -3.0)
-			spawn_vfx("beam", {"pos": pp + dir * 20.0, "angle": dir.angle(), "length": length,
-				"width": width, "color": col, "life": 0.4})
+			if ab.get("thin", false):
+				# тонкая прямая линия-разрез (Сукуна)
+				spawn_vfx("line", {"pos": pp + dir * 16.0, "angle": dir.angle(), "length": length,
+					"width": 13.0, "color": col, "life": 0.34})
+				for k in range(3):
+					var off := (float(k) - 1.0) * width * 0.34
+					spawn_vfx("line", {"pos": pp + dir * 16.0 + dir.orthogonal() * off * 0.5,
+						"angle": dir.angle(), "length": length * (0.86 + 0.1 * float(k % 2)),
+						"width": 5.0, "color": col, "life": 0.26})
+			else:
+				spawn_vfx("beam", {"pos": pp + dir * 20.0, "angle": dir.angle(), "length": length,
+					"width": width, "color": col, "life": 0.4})
 			_beam_hit(pp, dir, length, width, dmg, knock, stun, col)
 		"orb":
 			var count := int(ab.get("count", 1))
@@ -704,9 +941,12 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 			spawn_zone({
 				"pos": pos, "shape": ab.get("shape", "circle"), "radius": zrad, "size": zsize * am,
 				"duration": float(ab.get("duration", 1.5)), "tick": float(ab.get("tick", 0.3)),
-				"dmg": dmg, "slow": slow, "stun": stun, "freeze": freeze,
+				"dmg": dmg, "slow": slow, "stun": stun, "freeze": freeze, "knock": knock,
 				"pull": float(ab.get("pull", 0.0)), "follow": ab.get("follow", false),
 				"ring": ab.get("ring", false), "auto_slash": ab.get("auto_slash", false), "color": col,
+				"grid": ab.get("grid", false), "shrine": ab.get("shrine", false),
+				"castle": ab.get("castle", false), "void_img": ab.get("void_img", false),
+				"thin_cuts": ab.get("thin_cuts", false),
 			})
 			AudioManager.play_sfx(ab.get("sfx", "sfx_cast"), -5.0)
 			spawn_vfx("puff", {"pos": pos, "color": col, "radius": zrad * 0.8, "width": 6.0, "life": 0.4})
@@ -745,6 +985,7 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 			pl.shield_time = float(ab.get("duration", 5.0))
 			pl.shield_reduce = float(ab.get("dmg_reduce", 0.5))
 			pl.shield_repel = float(ab.get("repel", 120.0))
+			pl.shield_invuln = bool(ab.get("invuln", false))
 			AudioManager.play_sfx(ab.get("sfx", "sfx_cast"), -4.0)
 			spawn_vfx("ring", {"pos": pp, "color": col, "radius": 130.0, "width": 9.0, "life": 0.5})
 			spawn_vfx("burst", {"pos": pp, "color": col, "radius": 90.0, "width": 7.0, "life": 0.4})
@@ -807,7 +1048,7 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 				return false
 			pool.sort_custom(func(a, b): return pp.distance_to(a.global_position) < pp.distance_to(b.global_position))
 			for i in range(mini(cnt, pool.size())):
-				_schedule(0.06 * i, "multi_slash", [pool[i], dmg, col])
+				_schedule(0.06 * i, "multi_slash", [pool[i], dmg, col, bool(ab.get("thin", false))])
 			say(pp, String(ab.name), col)
 		"global_dot":
 			water_time = float(ab.get("duration", 10.0))
@@ -847,6 +1088,99 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 				spawn_vfx("ring", {"pos": pp + Vector2.RIGHT.rotated(a2) * 70.0, "color": col,
 					"radius": 80.0, "width": 5.0, "life": 0.6})
 			say(pp, "Банкай: Караматцу Синдзю!", col)
+		"cleave_plane":
+			# горизонтальный разрез в плоскости земли: тонкая линия + веер по земле
+			var clen := float(ab.get("length", 400.0)) * am
+			var cdepth := float(ab.get("depth", 170.0)) * am
+			var cang := dir.angle()
+			AudioManager.play_sfx(ab.get("sfx", "sfx_cleave"), -3.0)
+			spawn_vfx("cleave_plane", {"pos": pp, "angle": cang, "length": clen, "depth": cdepth,
+				"arc": 0.62, "color": col, "life": 0.42})
+			for e in enemies.duplicate():
+				if not is_instance_valid(e):
+					continue
+				var rel: Vector2 = (e.global_position - pp).rotated(-cang)
+				if rel.x > -12.0 and rel.x < clen + e.body_radius \
+						and absf(rel.y) < cdepth * 0.5 + e.body_radius:
+					e.take_hit(dmg, {"knock": knock, "from": pp, "stun": 0.15})
+					spawn_vfx("line", {"pos": e.global_position, "angle": cang, "length": 180.0,
+						"width": 9.0, "color": col, "life": 0.24})
+		"line":
+			# летящая линия через всю карту (Эсканор)
+			var fl := Node2D.new()
+			fl.set_script(FlyLineScript)
+			fl.setup(self, {"pos": pp + dir * 30.0, "dir": dir,
+				"length": float(ab.get("length", 2600.0)) * am,
+				"width": float(ab.get("width", 46.0)) * am,
+				"speed": float(ab.get("speed", 1500.0)), "dmg": dmg, "knock": knock, "color": col})
+			_fx_root.add_child(fl)
+			AudioManager.play_sfx(ab.get("sfx", "sfx_holy"), -2.0)
+			spawn_vfx("ring", {"pos": pp, "color": col, "radius": 96.0, "width": 9.0, "life": 0.35})
+			spawn_vfx("flash", {"pos": pp + dir * 30.0, "color": col, "angle": dir.angle(),
+				"radius": 92.0, "life": 0.32})
+		"time_stop":
+			_stop_time(float(ab.get("duration", 3.0)))
+			AudioManager.play_sfx("sfx_wryyy", -3.0, 1.0)
+			say(pp, "ZA WARUDO! Время остановлено!", col)
+		"time_stop_knives":
+			_stop_time(float(ab.get("duration", 3.0)))
+			_spawn_pending_knives(int(ab.get("count", 12)), dmg, col)
+			AudioManager.play_sfx("sfx_wryyy", -4.0, 1.05)
+			say(pp, "ZA WARUDO! Ножи уже в воздухе…", col)
+		"steamroller":
+			var starget := _cluster_center()
+			var srad := float(ab.get("radius", 185.0)) * am
+			spawn_zone({"pos": starget, "shape": "circle", "radius": srad, "duration": 0.75,
+				"telegraph": true, "color": Color(1.0, 0.75, 0.25, 0.55)})
+			_schedule(0.75, "steamroller_drop", [starget, srad, dmg, col])
+			AudioManager.play_sfx(ab.get("sfx", "sfx_roadroller"), -2.0, 1.0)
+			say(pp, "РОАДО РОЛЛЕРО ДА!", col)
+		"punch_barrage":
+			var prad := float(ab.get("radius", 170.0)) * am
+			var pdur := float(ab.get("duration", 1.3))
+			var ptick := float(ab.get("tick", 0.075))
+			var center: Vector2 = pp + dir * prad * 0.55
+			var n_punches := int(pdur / maxf(ptick, 0.02))
+			AudioManager.play_sfx(ab.get("sfx", "sfx_muda"), -2.0, 1.05)
+			spawn_zone({"pos": center, "shape": "circle", "radius": prad, "duration": pdur, "tick": 0.13,
+				"dmg": dmg, "color": col, "knock": 26.0, "ring": true})
+			for i in range(n_punches):
+				_schedule(ptick * float(i), "punch_fx", [center, prad, col])
+			say(pp, "МУДА МУДА МУДА!", col)
+		"summon_stand":
+			spawn_stand(String(ab.get("stand", "stand_world")), float(ab.get("duration", 18.0)), col)
+			AudioManager.play_sfx(ab.get("sfx", "sfx_stand"), -2.0)
+			spawn_vfx("burst", {"pos": pp, "color": col, "radius": 140.0, "width": 9.0, "life": 0.5})
+			say(pp, String(ab.name) + "!", col)
+		"time_skip":
+			AudioManager.play_sfx(ab.get("sfx", "sfx_timeskip"), -2.0)
+			spawn_vfx("flash", {"pos": pp, "color": col, "angle": 0.0, "radius": 150.0, "life": 0.35})
+			spawn_vfx("ring", {"pos": pp, "color": col, "radius": 420.0, "width": 14.0, "life": 0.7})
+			shake(9.0, 0.4)
+			say(pp, "Время стёрто!", col)
+			_skip_time(float(ab.get("seconds", 10.0)))
+		"invuln":
+			var idur := float(ab.get("duration", 5.0))
+			pl.invuln = maxf(pl.invuln, idur)
+			AudioManager.play_sfx(ab.get("sfx", "sfx_cast"), -4.0)
+			spawn_vfx("ring", {"pos": pp, "color": col, "radius": 130.0, "width": 9.0, "life": 0.6})
+			spawn_vfx("burst", {"pos": pp, "color": col, "radius": 100.0, "width": 7.0, "life": 0.45})
+			say(pp, "Неуязвимость %.0f с" % idur, col)
+		"global_slow":
+			var sdur := float(ab.get("duration", 8.0))
+			enemy_slow_time = maxf(enemy_slow_time, sdur)
+			enemy_slow_factor = clampf(float(ab.get("slow", 0.5)), 0.15, 1.0)
+			AudioManager.play_sfx(ab.get("sfx", "sfx_timeskip"), -4.0, 0.8)
+			spawn_vfx("ring", {"pos": pp, "color": col, "radius": 700.0, "width": 16.0, "life": 0.9})
+			say(pp, "Время замедлено!", col)
+		"doppio":
+			var ddur := float(ab.get("duration", 5.0))
+			no_attack_time = maxf(no_attack_time, ddur)
+			pl.set_persona("doppio", ddur)
+			AudioManager.play_sfx(ab.get("sfx", "sfx_cast"), -4.0, 1.15)
+			spawn_vfx("flash", {"pos": pp, "color": col, "angle": 0.0, "radius": 110.0, "life": 0.3})
+			spawn_vfx("ring", {"pos": pp, "color": col, "radius": 150.0, "width": 8.0, "life": 0.5})
+			say(pp, "Доппио! Враги не атакуют %.0f с" % ddur, col)
 		_:
 			return false
 	return true
@@ -871,14 +1205,21 @@ func _melee_repeat(pl: Node2D, ang: float, p_ab: Dictionary, dmg: float) -> void
 		melee_swing(pl.global_position, ang, p_ab, dmg, pl)
 
 
-func _do_multi_slash_at(tgt: Node2D, dmg: float, col: Color) -> void:
+func _do_multi_slash_at(tgt: Node2D, dmg: float, col: Color, thin := false) -> void:
 	if not is_instance_valid(tgt) or not is_instance_valid(player) or over:
 		return
 	var ang := (tgt.global_position - player.global_position).angle() + randf_range(-0.6, 0.6)
-	spawn_vfx("slash", {"pos": tgt.global_position, "angle": ang, "arc": 1.7, "radius": 104.0,
-		"color": col, "width": 8.0, "life": 0.22, "big": true})
+	if thin:
+		# тонкие прямые разрезы (Сукуна)
+		spawn_vfx("line", {"pos": tgt.global_position, "angle": ang, "length": 230.0, "width": 10.0,
+			"color": col, "life": 0.24})
+		spawn_vfx("line", {"pos": tgt.global_position, "angle": ang + PI * 0.5, "length": 190.0,
+			"width": 8.0, "color": col, "life": 0.24})
+	else:
+		spawn_vfx("slash", {"pos": tgt.global_position, "angle": ang, "arc": 1.7, "radius": 104.0,
+			"color": col, "width": 8.0, "life": 0.22, "big": true})
 	tgt.take_hit(dmg, {"knock": 20.0, "from": player.global_position})
-	AudioManager.play_sfx("sfx_slash", -8.0, 1.25)
+	AudioManager.play_sfx("sfx_cleave" if thin else "sfx_slash", -8.0, 1.25)
 
 
 func _exec_tick(per: int, col: Color) -> void:

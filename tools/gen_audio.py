@@ -389,16 +389,19 @@ def render_phonk(name, cfg):
 # ----------------------------------------------------------------- SFX
 
 def sfx_slash():
-    buf = np.zeros(int(0.22 * SR))
-    add(buf, noise(0.22, 0.9, 18, 0.75), 0.0)
-    add(buf, pluck(1400, 0.18, "saw", 0.25, 14, 0.5), 0.0)
+    buf = np.zeros(int(0.30 * SR))
+    add(buf, noise(0.26, 0.9, 16, 0.8), 0.0)
+    add(buf, noise(0.10, 0.55, 55, 0.9), 0.01)
+    add(buf, pluck(1400, 0.20, "saw", 0.28, 14, 0.5), 0.0)
+    add(buf, bell(2600, 0.22, 0.10), 0.0)
     return buf
 
 
 def sfx_hit():
-    buf = np.zeros(int(0.18 * SR))
+    buf = np.zeros(int(0.20 * SR))
     add(buf, kick(0.18, 0.9, 220, 60), 0.0)
     add(buf, noise(0.12, 0.5, 45, 0.35), 0.0)
+    add(buf, noise(0.05, 0.4, 80, 0.85), 0.0)
     return buf
 
 
@@ -545,6 +548,166 @@ def sfx_warn():
     return out
 
 
+def sfx_punch():
+    """Тяжёлый удар кулаком (обычная атака Дио/Диаволо)."""
+    buf = np.zeros(int(0.30 * SR))
+    add(buf, kick(0.22, 1.0, 170, 48), 0.0)
+    add(buf, noise(0.10, 0.6, 46, 0.35), 0.0)
+    add(buf, pluck(220, 0.15, "saw", 0.3, 22, 0.5), 0.0)
+    return buf
+
+
+def sfx_cleave():
+    """Тонкий разрез-линия (Сукуна): резкий свист и стальной звон."""
+    dur = 0.42
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = 2600.0 * np.exp(-t * 5.5) + 700.0
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    w = np.sign(np.sin(ph)) * np.exp(-t * 12.0) * 0.22 + np.sin(ph * 0.5) * np.exp(-t * 9.0) * 0.3
+    buf = np.zeros(n + int(0.05 * SR))
+    buf[:n] += w
+    add(buf, noise(0.30, 0.7, 16, 0.85), 0.0)
+    add(buf, noise(0.10, 0.5, 60, 0.9), 0.02)
+    add(buf, bell(2400, 0.35, 0.10), 0.02)
+    return fade_edges(buf, 4)
+
+
+def sfx_holy():
+    """Солнечная линия Эсканора: светлый аккорд и свист рассечения."""
+    buf = np.zeros(int(0.95 * SR))
+    add(buf, noise(0.55, 0.85, 7, 0.7), 0.0)
+    for f in (523.25, 784.0, 1046.5, 1568.0):
+        add(buf, lead(f, 0.85, "soft", 0.22, 0.01, 0.5), 0.0)
+    add(buf, bell(1318.5, 0.8, 0.22), 0.02)
+    add(buf, kick(0.3, 0.5, 140, 46), 0.0)
+    return buf
+
+
+def sfx_timestop():
+    """Остановка времени Дио: под-удар, обратный свист и тиканье часов."""
+    dur = 1.8
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    buf = np.zeros(n)
+    f = 320.0 * np.exp(-t * 1.4) + 34.0
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    buf += np.sin(ph) * np.exp(-t * 1.1) * 0.75
+    sw = noise(dur, 0.5, 1.2, 0.2) * (np.linspace(0.0, 1.0, n) ** 2.2)
+    buf += sw * 0.8
+    for i in range(2):
+        add(buf, pluck(1800 - i * 200, 0.06, "pulse", 0.4, 40, 0.8), 0.35 + i * 0.16)
+    add(buf, kick(0.5, 0.9, 150, 30), 0.0)
+    return fade_edges(buf, 8)
+
+
+def sfx_knife():
+    """Свист и стальной блеск метательного ножа."""
+    buf = np.zeros(int(0.3 * SR))
+    add(buf, noise(0.26, 0.55, 24, 0.85), 0.0)
+    add(buf, bell(3200, 0.22, 0.16), 0.0)
+    add(buf, pluck(1900, 0.2, "sine", 0.25, 20, 0.7), 0.0)
+    return buf
+
+
+def sfx_roadroller():
+    """РОАД РОЛЛЕРО ДА: рёв двигателя и тяжёлый удар катка."""
+    dur = 2.1
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    buf = np.zeros(n)
+    rev = 44.0 + 30.0 * np.clip(t / 1.1, 0.0, 1.0)
+    ph = 2 * np.pi * np.cumsum(rev) / SR
+    eng = 2.0 * ((ph / (2 * np.pi)) % 1.0 - 0.5)
+    buf += lowpass(eng, 0.08) * 0.9 * np.clip(t / 0.5, 0.0, 1.0)
+    buf += lowpass(noise(dur, 0.5, 0.4, 0.1), 0.2) * 0.6
+    add(buf, kick(0.6, 1.0, 130, 26), 1.05)
+    add(buf, noise(0.9, 1.0, 5, 0.12), 1.05)
+    add(buf, noise(0.25, 0.7, 30, 0.6), 1.05)
+    return fade_edges(soft_clip(buf), 8)
+
+
+def sfx_muda():
+    """МУДА МУДА МУДА!: очередь быстрых ударов стенда."""
+    buf = np.zeros(int(1.5 * SR))
+    for i in range(11):
+        tt = i * 0.105
+        g = 0.55 + 0.45 * (i / 10.0)
+        add(buf, kick(0.11, 0.9 * g, 210 + (i % 2) * 30, 70), tt)
+        add(buf, noise(0.06, 0.5 * g, 60, 0.5), tt)
+        add(buf, pluck(300 + (i % 3) * 60, 0.09, "saw", 0.22 * g, 26, 0.6), tt)
+    return fade_edges(buf, 5)
+
+
+def sfx_stand():
+    """Призыв стенда: мощный «ДУН» и струящийся гул."""
+    buf = np.zeros(int(1.3 * SR))
+    add(buf, kick(0.6, 0.9, 110, 32), 0.0)
+    for f in (55.0, 82.5, 110.0, 165.0):
+        add(buf, lead(f, 0.9, "soft", 0.3, 0.02, 0.2), 0.0)
+    add(buf, noise(0.8, 0.3, 3.0, 0.25), 0.0)
+    add(buf, bell(880, 0.7, 0.12), 0.1)
+    return fade_edges(buf, 6)
+
+
+def sfx_timeskip():
+    """Стирание времени (Кинг Кримсон): обратная перемотка и глитч."""
+    dur = 0.9
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    buf = np.zeros(n)
+    f = 1500.0 * np.exp(-((t - 0.30) ** 2) * 22.0) + 90.0
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    saw = 2.0 * ((ph / (2 * np.pi)) % 1.0 - 0.5)
+    buf += lowpass(saw, 0.35) * 0.55
+    gate = (np.sin(2 * np.pi * 26.0 * t) > 0.0).astype(float)
+    buf += noise(dur, 0.4, 3.0, 0.5) * gate * 0.45
+    add(buf, kick(0.4, 0.8, 160, 34), 0.55)
+    add(buf, bell(1320, 0.3, 0.12), 0.56)
+    return fade_edges(buf, 6)
+
+
+def sfx_infinity():
+    """Бесконечность Годжо: мягкий гул и мерцание."""
+    dur = 1.6
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    env = np.clip(t / 0.35, 0.0, 1.0) * np.clip((dur - t) / 0.6, 0.0, 1.0)
+    buf = np.zeros(n)
+    for f, g in ((110.0, 0.4), (165.0, 0.25), (220.0, 0.2), (330.0, 0.12)):
+        buf += np.sin(2 * np.pi * f * t + 0.4 * np.sin(2 * np.pi * 3.0 * t)) * g * env
+    buf += noise(dur, 0.25, 1.0, 0.1) * env * 0.5
+    return fade_edges(buf, 8)
+
+
+def sfx_shrine():
+    """Храм/домен Сукуны: тёмный гонг с низким гулом."""
+    dur = 2.2
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    buf = np.zeros(n)
+    for f, g in ((73.4, 0.55), (110.0, 0.35), (146.8, 0.22), (220.0, 0.14), (293.7, 0.08)):
+        buf += np.sin(2 * np.pi * f * t) * g * np.exp(-t * 1.1)
+    buf += np.sin(2 * np.pi * 146.8 * t * 1.5) * 0.12 * np.exp(-t * 3.0)
+    add(buf, noise(0.6, 0.7, 8, 0.2), 0.0)
+    add(buf, kick(0.7, 0.9, 90, 26), 0.0)
+    return fade_edges(soft_clip(buf), 10)
+
+
+def sfx_wryyy():
+    """Крик Дио «WRYYYY»: искажённый рёв с тремоло."""
+    dur = 1.2
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = 190.0 + 140.0 * np.exp(-((t - 0.25) ** 2) * 6.0) + 20.0 * np.sin(2 * np.pi * 9.0 * t)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    w = np.sign(np.sin(ph)) * 0.4 + np.sin(ph * 2.0) * 0.25 + np.sin(ph * 3.0) * 0.18
+    env = np.clip(t / 0.08, 0.0, 1.0) * np.clip((dur - t) / 0.35, 0.0, 1.0)
+    buf = lowpass(w, 0.3) * env * 0.9
+    add(buf, noise(dur, 0.35, 1.5, 0.2) * env, 0.0)
+    return fade_edges(soft_clip(buf), 6)
+
+
 SFX = {
     "sfx_slash": sfx_slash, "sfx_hit": sfx_hit, "sfx_shoot": sfx_shoot, "sfx_magic": sfx_magic,
     "sfx_fireball": sfx_fireball, "sfx_explosion": sfx_explosion, "sfx_dash": sfx_dash,
@@ -552,6 +715,11 @@ SFX = {
     "sfx_death": sfx_death, "sfx_pickup": sfx_pickup, "sfx_cast": sfx_cast, "sfx_beam": sfx_beam,
     "sfx_summon": sfx_summon, "sfx_boss_roar": sfx_roar, "sfx_ui": sfx_ui,
     "sfx_silence": sfx_silence, "sfx_charge": sfx_charge, "sfx_warn": sfx_warn,
+    # --- новые звуки: Дио, Диаволо, Сукуна, Эсканор, Годжо
+    "sfx_punch": sfx_punch, "sfx_cleave": sfx_cleave, "sfx_holy": sfx_holy,
+    "sfx_timestop": sfx_timestop, "sfx_knife": sfx_knife, "sfx_roadroller": sfx_roadroller,
+    "sfx_muda": sfx_muda, "sfx_stand": sfx_stand, "sfx_timeskip": sfx_timeskip,
+    "sfx_infinity": sfx_infinity, "sfx_shrine": sfx_shrine, "sfx_wryyy": sfx_wryyy,
 }
 
 

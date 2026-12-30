@@ -23,6 +23,10 @@ var _music_value: Label
 var _sfx_value: Label
 var _key_buttons := {}
 var _awaiting_action := ""
+## Слайдшоу фонов (assets/menu/*): экран -> {a, b, paths, idx, t, fading}
+var _slides := {}
+const SLIDE_INTERVAL := 6.5
+const SLIDE_FADE := 1.6
 
 
 func _ready() -> void:
@@ -74,6 +78,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _cur == "menu":
+		_tick_slideshow("menu", delta)
+	elif _cur == "splash":
+		_tick_slideshow("splash", delta)
 	if _cur == "splash":
 		_splash_t += delta
 		for i in range(_splash_sprites.size()):
@@ -86,6 +94,65 @@ func _process(delta: float) -> void:
 			_show("menu")
 
 
+# ------------------------------------------------------------- фоны-слайдшоу
+## Добавляет на экран два слоя с картинками меню, которые плавно сменяют друг друга.
+func _add_slideshow(root: Control, screen: String, dim := 0.0) -> void:
+	var paths := []
+	for nm in GameData.MENU_BACKGROUNDS:
+		var p := "res://assets/menu/%s.png" % nm
+		if ResourceLoader.exists(p):
+			paths.append(p)
+	if paths.is_empty():
+		return
+	var a := TextureRect.new()
+	var b := TextureRect.new()
+	for tr in [a, b]:
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tr.scale = Vector2(1.06, 1.06)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.modulate = Color(1, 1, 1, 0)
+		root.add_child(tr)
+	a.texture = load(paths[0])
+	a.modulate = Color(1, 1, 1, 1)
+	if dim > 0.0:
+		var shade := ColorRect.new()
+		shade.color = Color(0.02, 0.03, 0.06, dim)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(shade)
+	_slides[screen] = {"a": a, "b": b, "paths": paths, "idx": 0, "t": 0.0, "fading": 0.0}
+
+
+func _tick_slideshow(screen: String, delta: float) -> void:
+	if not _slides.has(screen):
+		return
+	var s: Dictionary = _slides[screen]
+	s.t = float(s.t) + delta
+	var a: TextureRect = s.a
+	var b: TextureRect = s.b
+	if float(s.fading) > 0.0:
+		s.fading = maxf(0.0, float(s.fading) - delta)
+		var k := 1.0 - float(s.fading) / SLIDE_FADE
+		b.modulate.a = k
+		a.modulate.a = 1.0 - k
+		if float(s.fading) <= 0.0:
+			a.texture = b.texture
+			a.modulate.a = 1.0
+			b.modulate.a = 0.0
+	# лёгкое «дыхание» картинки, чтобы фон не выглядел статичным
+	var yy := -6.0 + sin(float(s.t) * 0.35) * 4.0
+	a.position.y = yy
+	b.position.y = yy
+	if float(s.t) >= SLIDE_INTERVAL and float(s.fading) <= 0.0:
+		s.t = 0.0
+		s.idx = (int(s.idx) + 1) % s.paths.size()
+		b.texture = load(s.paths[int(s.idx)])
+		b.modulate.a = 0.0
+		s.fading = SLIDE_FADE
+
+
 # ------------------------------------------------------------- заставка
 func _build_splash() -> Control:
 	var root := Control.new()
@@ -96,6 +163,7 @@ func _build_splash() -> Control:
 	bg.position = Vector2.ZERO
 	bg.size = Vector2(1280, 720)
 	root.add_child(bg)
+	_add_slideshow(root, "splash", 0.42)
 	# мягкий градиент снизу (подсветка «сцены»)
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.22, 0.18, 0.42, 0.0))
@@ -113,7 +181,7 @@ func _build_splash() -> Control:
 	root.add_child(band)
 
 	# герои по сторонам (не перекрывают текст)
-	var sprites := ["warrior", "archer", "mage", "gojo", "sukuna", "sung"]
+	var sprites := ["warrior", "dio", "gojo", "sukuna", "diavolo", "sung"]
 	for i in range(sprites.size()):
 		var path := GameData.sprite_path(sprites[i])
 		if not ResourceLoader.exists(path):
@@ -174,8 +242,10 @@ func _build_menu() -> Control:
 	bg.color = Color("#10131d")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(bg)
+	# фоны-слайдшоу: аниме-тянка, битва с боссом, домен, стенды
+	_add_slideshow(root, "menu", 0.5)
 	var glow := ColorRect.new()
-	glow.color = Color(0.18, 0.16, 0.36, 0.5)
+	glow.color = Color(0.06, 0.07, 0.16, 0.34)
 	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(glow)
 
@@ -192,7 +262,7 @@ func _build_menu() -> Control:
 	root.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "Экшен-рогалик: 11 персонажей, 4 локации, 4 босса"
+	sub.text = "Экшен-рогалик: 13 персонажей, 4 локации, 4 босса"
 	sub.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	sub.position = Vector2(-420, 156)
 	sub.size = Vector2(840, 30)

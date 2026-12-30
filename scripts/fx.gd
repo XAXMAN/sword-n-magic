@@ -14,6 +14,8 @@ var life := 0.4
 var big := false
 var text := ""
 var font_size := 26
+var hold := false
+var depth := 60.0
 var _age := 0.0
 var _tex: Texture2D = null
 var _tex_scale := 1.0
@@ -33,6 +35,8 @@ func setup(p_kind: String, p: Dictionary) -> void:
 	big = p.get("big", false)
 	text = p.get("text", "")
 	font_size = p.get("font_size", 26)
+	hold = p.get("hold", false)
+	depth = p.get("depth", 60.0)
 	_tex_scale = p.get("scale", 1.0)
 	_flip = p.get("flip", false)
 	if p.has("tex"):
@@ -42,6 +46,16 @@ func setup(p_kind: String, p: Dictionary) -> void:
 			z_index = 12
 		"beam":
 			z_index = 11
+		"line":
+			z_index = 13
+		"cleave_plane":
+			z_index = 3
+		"sprite":
+			z_index = 12
+		"drop":
+			z_index = 20
+		"punch":
+			z_index = 13
 		"ring", "burst":
 			z_index = 6
 		"charge":
@@ -164,6 +178,57 @@ func _draw() -> void:
 				var a_f := angle + TAU * float(i) / 6.0
 				draw_line(Vector2.RIGHT.rotated(a_f) * fr * 0.6, Vector2.RIGHT.rotated(a_f) * fr * 1.3,
 					Color(c.r, c.g, c.b, 0.75 * a), 4.0)
+		"line":
+			# тонкий прямой разрез-линия (Сукуна, Эсканор): растёт и гаснет
+			var ldir := Vector2.RIGHT.rotated(angle)
+			var grow := clampf(t / 0.35, 0.0, 1.0)
+			var ln := length * (0.2 + 0.8 * grow)
+			var a_pt := -ldir * ln * 0.08
+			var b_pt := ldir * ln
+			draw_line(a_pt, b_pt, Color(c.r, c.g, c.b, 0.30 * a), width * 2.4)
+			draw_line(a_pt, b_pt, Color(c.r, c.g, c.b, 0.9 * a), width)
+			draw_line(a_pt, b_pt, Color(1, 1, 1, 0.95 * a), maxf(2.0, width * 0.34))
+			draw_circle(b_pt, width * 0.7, Color(1, 1, 1, 0.85 * a))
+		"cleave_plane":
+			# горизонтальный разрез в плоскости земли: сплющенный веер + тонкая линия
+			var squash := clampf(depth / maxf(length, 1.0), 0.16, 0.6)
+			draw_set_transform(Vector2.ZERO, angle, Vector2(1.0, squash))
+			var rr := length * (0.35 + 0.65 * t)
+			var half := arc if arc > 0.05 else 0.55
+			draw_arc(Vector2.ZERO, rr, -half, half, 26, Color(c.r, c.g, c.b, 0.24 * a), 9.0)
+			draw_arc(Vector2.ZERO, rr * 0.82, -half, half, 26, Color(1, 1, 1, 0.5 * a), 3.0)
+			draw_line(Vector2.ZERO, Vector2(rr, 0), Color(c.r, c.g, c.b, 0.30 * a), 12.0)
+			draw_line(Vector2.ZERO, Vector2(rr, 0), Color(1, 1, 1, 0.95 * a), 4.0)
+			for i in range(7):
+				var u := -half + 2.0 * half * float(i) / 6.0
+				draw_line(Vector2(cos(u), sin(u)) * rr * 0.32, Vector2(cos(u), sin(u)) * rr,
+					Color(c.r, c.g, c.b, 0.32 * a), 2.5)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1, 1))
+		"sprite":
+			if _tex != null:
+				var sz2 := _tex.get_size() * _tex_scale
+				var spr_a := c.a * 0.96
+				if hold:
+					# держим спрайт полностью видимым и растворяем в самом конце
+					spr_a = (color.a * 0.96) if t < 0.86 else clampf((1.0 - t) / 0.14, 0.0, 1.0) * color.a
+				draw_set_transform(Vector2.ZERO, angle, Vector2(1, 1) if not _flip else Vector2(1, -1))
+				draw_texture_rect(_tex, Rect2(-sz2 * 0.5, sz2), false, Color(c.r, c.g, c.b, spr_a))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2(1, 1))
+		"drop":
+			# спрайт падает сверху (асфальтоукладчик Дио)
+			if _tex != null:
+				var sz3 := _tex.get_size() * _tex_scale
+				var fall := 1.0 - clampf(t / 0.82, 0.0, 1.0)
+				draw_set_transform(Vector2(0.0, -width * fall * fall), angle * fall, Vector2(1, 1))
+				draw_texture_rect(_tex, Rect2(-sz3 * 0.5, sz3), false, Color(1, 1, 1, 1))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2(1, 1))
+		"punch":
+			var rp := radius * (0.6 + 0.4 * t)
+			draw_circle(Vector2.ZERO, rp * 0.42, Color(1, 1, 1, 0.85 * a))
+			for i in range(6):
+				var ang3 := angle + TAU * float(i) / 6.0
+				draw_line(Vector2.RIGHT.rotated(ang3) * rp * 0.3, Vector2.RIGHT.rotated(ang3) * rp * 1.15,
+					Color(c.r, c.g, c.b, 0.9 * a), 5.0)
 		"afterimage":
 			if _tex != null:
 				var sz := _tex.get_size() * _tex_scale

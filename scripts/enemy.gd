@@ -91,6 +91,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if game.over:
 		return
+	# «Остановка времени» Дио: враг полностью замирает (ни движения, ни атак).
+	if game.time_stop_time > 0.0:
+		_sprite.modulate = Color(0.55, 0.78, 1.15, _alpha)
+		return
 
 	if _flash > 0.0:
 		_flash -= delta
@@ -118,6 +122,9 @@ func _physics_process(delta: float) -> void:
 	# --- перемещение
 	if not frozen:
 		var spd := speed * (1.0 - _slow)
+		# «Замедление времени» Диаволо: все враги вдвое медленнее
+		if game.enemy_slow_time > 0.0:
+			spd *= game.enemy_slow_factor
 		if _charge_left > 0.0:
 			_charge_left -= delta
 			global_position += _charge_dir * spd * 2.5 * delta
@@ -125,7 +132,9 @@ func _physics_process(delta: float) -> void:
 			_boss_charge_left -= delta
 			global_position += _charge_dir * spd * 3.0 * delta
 		elif dist > 18.0:
-			global_position += dir * spd * delta
+			# «Бесконечность» Годжо: враги не могут приблизиться к нему
+			if not (player.shield_time > 0.0 and dist < 200.0):
+				global_position += dir * spd * delta
 		if data.get("behavior", "chase") == "charge":
 			_charge_cd -= delta
 			if _charge_cd <= 0.0 and dist < 420.0 and dist > 90.0:
@@ -164,7 +173,7 @@ func _physics_process(delta: float) -> void:
 		_sprite.modulate = Color(1, 1, 1, _alpha)
 
 	# --- контактный урон
-	if dist < body_radius + 20.0 and _hit_cd <= 0.0 and not frozen:
+	if dist < body_radius + 20.0 and _hit_cd <= 0.0 and not frozen and game.no_attack_time <= 0.0:
 		_hit_cd = 0.85
 		player.take_damage(dmg, global_position)
 
@@ -176,7 +185,7 @@ func _physics_process(delta: float) -> void:
 
 func _tick_shooter(delta: float, dir: Vector2, dist: float) -> void:
 	var sh: Dictionary = data.shooter
-	if dist > float(sh.get("range", 420)) or _stun > 0.0 or _freeze > 0.0:
+	if dist > float(sh.get("range", 420)) or _stun > 0.0 or _freeze > 0.0 or game.no_attack_time > 0.0:
 		return
 	_shoot_cd -= delta
 	if _shoot_cd > 0.0:
@@ -199,7 +208,7 @@ const TELE_COL := Color(1.0, 0.12, 0.10, 0.55)
 
 
 func _tick_boss(delta: float, dir: Vector2, dist: float) -> void:
-	if _stun > 0.0:
+	if _stun > 0.0 or game.no_attack_time > 0.0:
 		return
 	if not _tele.is_empty():
 		var keep := []

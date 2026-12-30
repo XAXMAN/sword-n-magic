@@ -56,7 +56,13 @@ func _run_case(cls: String, loc: String, fast: bool) -> void:
 		g.spawn_enemy_at(ids[i % ids.size()], pos)
 	await get_tree().physics_frame
 	# все 5 способностей по очереди (подготовка → срабатывание)
-	for i in range(5):
+	# у Дио/Диаволо способности 1-4 требуют призванный стенд — сначала жмём 5
+	var order := [0, 1, 2, 3, 4]
+	for ab in pl.abilities:
+		if ab.get("needs_stand", false):
+			order = [4, 0, 1, 2, 3]
+			break
+	for i in order:
 		pl.ability_cd[i] = 0.0
 		pl._try_ability(i)
 		await get_tree().physics_frame
@@ -70,6 +76,12 @@ func _run_case(cls: String, loc: String, fast: bool) -> void:
 				await get_tree().physics_frame
 				if pl._dash_left <= 0.0:
 					break
+	# после призыва стенда он должен быть активен
+	if cls in ["dio", "diavolo"] and not pl.stand_active:
+		print("SMOKE FAIL: stand not active for ", cls)
+	# кадр-перемотка не должна ломать врагов (Диаволо, способность 1)
+	if g.time_stop_time > 0.0 or g.no_attack_time > 0.0:
+		print("SMOKE ok: time fx ", cls, " stop=", g.time_stop_time, " noatk=", g.no_attack_time)
 	# РЕГРЕССИЯ: после рывка-способности обычный рывок обязан работать
 	if pl._dash_strike:
 		print("SMOKE FAIL: _dash_strike stuck after ability ", cls)

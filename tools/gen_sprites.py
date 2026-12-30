@@ -718,6 +718,76 @@ def heroes():
                extras=kyoraku_extra)
 
 
+# ---------------- Дио, Диаволо, Доппио (JoJo) -------------------------------
+
+def heroes_jjba():
+    # ---------------- Дио: блондин, жёлтый костюм, зелёные сердца, алый взгляд --
+    def dio_extra(c):
+        # белый шарф, развевающийся за спиной
+        c.poly([(30, 46), (48, 52), (66, 46), (62, 40), (48, 45), (34, 40)], fill=C4("#f2f2f8"))
+        c.poly([(58, 48), (78, 42), (76, 56), (60, 56)], fill=C4("#e4e4ee"))
+        c.line(62, 50, 76, 46, C4("#c8c8d8"), 1.0)
+        # зелёный пояс и сердце на груди
+        c.rect(33, 62, 63, 67, fill=C4("#2a8a4a"), radius=2)
+        c.circle(48, 55, 4.4, fill=C4("#2aa85a"))
+        c.circle(48, 55, 2.0, fill=C4("#7affb0"))
+        # наколенники-сердца
+        c.circle(42, 77, 3.4, fill=C4("#2aa85a"))
+        c.circle(54, 77, 3.4, fill=C4("#2aa85a"))
+        c.circle(42, 77, 1.4, fill=C4("#7affb0"))
+        c.circle(54, 77, 1.4, fill=C4("#7affb0"))
+        # зелёная повязка с сердцем
+        acc_headband(c, C4("#2a8a4a"))
+        c.circle(33, 29.4, 3.0, fill=C4("#2aa85a"))
+        # алые вампирские глаза
+        c.line(39, 41, 45, 41, C4("#ff3a3a"), 1.4)
+        c.line(51, 41, 57, 41, C4("#ff3a3a"), 1.4)
+    draw_hero(dict(file="dio", top=C4("#f2c84a"), trim=C4("#2a8a4a"), pants=C4("#e8b83a"),
+                   hair=C4("#f5dc74"), style="spiky", eye=C4("#ff3a3a"), skin=C4("#f2dcc8"),
+                   belt=C4("#2a8a4a"), emblem=C4("#2aa85a"), aura=C4("#ffd24a"), glow_r=38,
+                   cape=C4("#e8bc44")),
+               extras=dio_extra)
+
+    # ---------------- Диаволо: длинные волосы в розовых пятнах, тёмный плащ ----
+    def diavolo_extra(c):
+        for (hx, hy, hr) in [(31, 28, 2.6), (40, 21, 2.2), (57, 22, 2.4), (65, 30, 2.6),
+                             (29, 44, 2.4), (68, 44, 2.4), (30, 58, 2.2), (67, 57, 2.2)]:
+            c.circle(hx, hy, hr, fill=C4("#ff4a8a"))
+        # открытая грудь с узором-крестом
+        c.poly([(41, 50), (55, 50), (52, 64), (44, 64)], fill=C4("#f0c9a4"))
+        c.line(45, 53, 51, 61, C4("#ff4a8a"), 1.4)
+        c.line(51, 53, 45, 61, C4("#ff4a8a"), 1.4)
+        # наплечники плаща
+        c.poly([(30, 48), (38, 46), (36, 62), (26, 58)], fill=C4("#3a1a44"))
+        c.poly([(66, 48), (58, 46), (60, 62), (70, 58)], fill=C4("#31163a"))
+        # золотые браслеты
+        c.rect(25, 66, 33, 70, fill=C4("#ffb84a"), radius=2)
+        c.rect(63, 66, 71, 70, fill=C4("#ffb84a"), radius=2)
+    draw_hero(dict(file="diavolo", top=C4("#2a1630"), trim=C4("#ff3a6a"), pants=C4("#241028"),
+                   hair=C4("#1c1420"), style="long", eye=C4("#8ae06a"), skin=C4("#f0c9a4"),
+                   belt=C4("#ffb84a"), emblem=C4("#ff3a6a"), aura=C4("#ff2a55"), glow_r=38,
+                   cape=C4("#33163e")),
+               extras=diavolo_extra)
+
+    # ---------------- Доппио: юный, фиолетовый свитер, розовые брюки ------------
+    def doppio_extra(c):
+        for (hx, hy, hr) in [(36, 27, 2.2), (49, 21, 2.0), (60, 27, 2.2), (33, 33, 1.8)]:
+            c.circle(hx, hy, hr, fill=C4("#ff7ab0"))
+        # ворот свитера
+        c.poly([(40, 47), (56, 47), (52, 53), (44, 53)], fill=C4("#a070d8"))
+        # большие добрые глаза
+        c.ellipse(41.4, 41.4, 4.4, 5.0, fill=C4("#fbfbff"))
+        c.ellipse(54.6, 41.4, 4.4, 5.0, fill=C4("#fbfbff"))
+        c.circle(42.0, 41.8, 2.8, fill=C4("#8a4aff"))
+        c.circle(55.2, 41.8, 2.8, fill=C4("#8a4aff"))
+        c.circle(40.8, 40.4, 1.1, fill=C4("#ffffff"))
+        c.circle(54.0, 40.4, 1.1, fill=C4("#ffffff"))
+    draw_hero(dict(file="doppio", top=C4("#7a4a9a"), trim=C4("#a070d8"), pants=C4("#e86a9a"),
+                   hair=C4("#241c2c"), style="short", eye=C4("#b06aff"), skin=C4("#f6dcc4"),
+                   belt=C4("#e86a9a"), emblem=C4("#c88aff"), aura=C4("#b06aff"), glow_r=30),
+               extras=doppio_extra)
+
+
 # ================================================================== МОНСТРЫ
 
 def eye(cv, x, y, r, col, look=0.0):
@@ -1765,6 +1835,49 @@ def icon(name, bg, fg, shape):
         cv.poly(pts, fill=fg)
     elif shape == "bolt":
         cv.poly([(28, 4), (14, 26), (22, 26), (18, 44), (34, 20), (25, 20)], fill=fg)
+    elif shape == "clock":
+        cv.circle(24, 24, 15, fill=shade(bg, 0.3), outline=fg, width=2.8)
+        cv.line(24, 24, 24, 13, fg, 3.0, True)
+        cv.line(24, 24, 33, 28, fg, 3.0, True)
+        cv.circle(24, 24, 2.6, fill=C4("#ffffff"))
+    elif shape == "knives":
+        for i in range(3):
+            x = 13 + i * 11
+            cv.poly([(x - 3, 38 - i * 2), (x + 1, 8 + i * 3), (x + 4, 38 - i * 2)], fill=fg)
+            cv.rect(x - 4, 34 - i * 2, x + 4, 43 - i * 2, fill=shade(fg, 0.55), radius=2)
+    elif shape == "roller":
+        cv.rect(10, 26, 38, 42, fill=shade(fg, 0.7), radius=4)
+        cv.rect(8, 16, 40, 28, fill=fg, radius=6)
+        cv.line(8, 22, 40, 22, shade(fg, 0.6), 2.0)
+        cv.rect(20, 5, 32, 16, fill=shade(fg, 1.2), radius=3)
+    elif shape == "fist":
+        cv.rect(14, 16, 34, 40, fill=fg, radius=8)
+        for i in range(3):
+            cv.line(18 + i * 6, 18, 18 + i * 6, 30, shade(fg, 0.6), 2.0)
+        cv.rect(10, 24, 16, 34, fill=shade(fg, 1.1), radius=3)
+    elif shape == "stand":
+        cv.circle(24, 13, 7, fill=fg)
+        cv.poly([(12, 43), (36, 43), (33, 22), (15, 22)], fill=fg)
+        cv.poly([(8, 20), (16, 20), (14, 38), (8, 33)], fill=shade(fg, 0.8))
+        cv.poly([(40, 20), (32, 20), (34, 38), (40, 33)], fill=shade(fg, 0.8))
+        cv.rect(17, 26, 31, 31, fill=shade(bg, 0.45), radius=2)
+    elif shape == "rewind":
+        for i in range(3):
+            cv.poly([(10 + i * 10, 12), (10 + i * 10, 36), (20 + i * 10, 24)], fill=shade(fg, 1.0 + i * 0.1))
+    elif shape == "slow":
+        cv.circle(24, 24, 15, fill=shade(bg, 0.3), outline=fg, width=2.8)
+        cv.line(24, 24, 24, 14, fg, 2.6, True)
+        cv.line(24, 24, 16, 24, fg, 2.6, True)
+        cv.circle(24, 24, 9, fill=None, outline=shade(fg, 0.7), width=1.2)
+    elif shape == "mask":
+        cv.ellipse(24, 22, 14, 15, fill=fg)
+        cv.ellipse(18, 20, 3.4, 2.6, fill=shade(bg, 0.35))
+        cv.ellipse(30, 20, 3.4, 2.6, fill=shade(bg, 0.35))
+        cv.arc(24, 30, 6, 4, 20, 160, shade(bg, 0.35), 2.0)
+    elif shape == "line":
+        cv.line(6, 38, 42, 10, shade(fg, 0.65), 7.0, True)
+        cv.line(6, 38, 42, 10, fg, 3.4, True)
+        cv.circle(42, 10, 3.2, fill=C4("#ffffff"))
     else:
         cv.circle(24, 24, 12, fill=fg)
     return cv.save(DIR_ICON, name, ow=1.6)
@@ -1830,6 +1943,23 @@ ICONS = [
     ("icon_act3", "#1a3a5a", "#8ad8ff", "water"),
     ("icon_act4", "#1a1a3a", "#c0b0ff", "void"),
     ("icon_dash", "#2a3a5a", "#c8f0ff", "wind"),
+    # --- Сукуна: тонкие разрезы и сетка
+    ("icon_cleave_plane", "#4a1a2a", "#ff9ac0", "line"),
+    ("icon_grid_cut", "#4a1a2a", "#ff7a9a", "line"),
+    # --- Эсканор: летящая линия через всю карту
+    ("icon_sun_fly", "#6a4a1a", "#ffe86a", "line"),
+    # --- Дио (стенд «Мир»)
+    ("icon_timestop", "#3a3418", "#ffe066", "clock"),
+    ("icon_knives", "#3a3418", "#e8ecf8", "knives"),
+    ("icon_roller", "#3a3418", "#ffd24a", "roller"),
+    ("icon_muda", "#3a2a18", "#ffdf7a", "fist"),
+    ("icon_stand_world", "#3a3418", "#ffe066", "stand"),
+    # --- Диаволо (стенд «Кинг Кримсон»)
+    ("icon_timeskip", "#4a1420", "#ff5a7a", "rewind"),
+    ("icon_invuln", "#4a1420", "#ff8aa0", "shield"),
+    ("icon_slow", "#3a1424", "#ff6a90", "slow"),
+    ("icon_doppio", "#3a2440", "#c88aff", "mask"),
+    ("icon_stand_crimson", "#4a1420", "#ff4a6a", "stand"),
 ]
 
 
@@ -1885,11 +2015,311 @@ def summon_igris():
     return cv.save(DIR_SPR, "summon_igris", ow=1.9)
 
 
+def summon_stand_world():
+    """Стенд «Мир» Дио: золотой гигант с часами на голове и сердцами на коленях."""
+    cv = Cv(96, 96)
+    cv.glow(48, 50, 36, C4("#ffe066"), 0.5)
+    gold = C4("#e8c24a")
+    gold_l = C4("#ffe58a")
+    gold_d = C4("#b08a1e")
+    dark = C4("#1e3a2c")
+    cv.poly([(36, 70), (46, 70), (44, 90), (34, 90)], fill=gold_d)
+    cv.poly([(50, 70), (60, 70), (62, 90), (52, 90)], fill=gold_d)
+    cv.circle(39, 77, 5.0, fill=C4("#2aa85a"))
+    cv.circle(57, 77, 5.0, fill=C4("#2aa85a"))
+    cv.circle(39, 77, 2.4, fill=C4("#7affb0"))
+    cv.circle(57, 77, 2.4, fill=C4("#7affb0"))
+    cv.poly([(24, 34), (72, 34), (66, 52), (60, 72), (36, 72), (30, 52)], fill=gold)
+    cv.poly([(24, 34), (72, 34), (70, 42), (26, 42)], fill=gold_l)
+    cv.poly([(38, 44), (58, 44), (54, 70), (42, 70)], fill=dark)
+    cv.line(40, 46, 56, 46, gold_l, 1.6)
+    cv.circle(48, 56, 5.0, fill=C4("#2aa85a"))
+    cv.circle(48, 56, 2.2, fill=C4("#7affb0"))
+    cv.ellipse(26, 36, 10, 8, fill=C4("#2aa85a"))
+    cv.ellipse(70, 36, 10, 8, fill=C4("#2aa85a"))
+    cv.ellipse(26, 34, 6, 4.4, fill=C4("#7affb0"))
+    cv.ellipse(70, 34, 6, 4.4, fill=C4("#7affb0"))
+    cv.poly([(10, 40), (22, 40), (22, 64), (12, 64)], fill=gold_d)
+    cv.poly([(74, 40), (86, 40), (84, 64), (74, 64)], fill=gold_d)
+    cv.circle(17, 68, 6.4, fill=gold)
+    cv.circle(79, 68, 6.4, fill=gold)
+    cv.ellipse(48, 18, 13, 12, fill=gold)
+    cv.rect(38, 12, 58, 24, fill=dark, radius=4)
+    cv.poly([(40, 14), (48, 20), (56, 14), (52, 24), (44, 24)], fill=gold_l)
+    cv.circle(48, 14, 4.6, fill=C4("#f4f6ff"))
+    cv.line(48, 14, 48, 11, C4("#2a2430"), 1.2)
+    cv.line(48, 14, 51, 15, C4("#2a2430"), 1.2)
+    glow_eye(cv, 42, 18, 2.6, C4("#ff4a4a"))
+    glow_eye(cv, 54, 18, 2.6, C4("#ff4a4a"))
+    cv.rect(32, 12, 38, 26, fill=gold_l, radius=3)
+    cv.rect(58, 12, 64, 26, fill=gold_l, radius=3)
+    return cv.save(DIR_SPR, "stand_world", ow=1.9)
+
+
+def summon_stand_crimson():
+    """Стенд «Кинг Кримсон» Диаволо: багровый гигант с белой сеткой и рогами."""
+    cv = Cv(96, 96)
+    cv.glow(48, 50, 36, C4("#ff2a55"), 0.5)
+    red = C4("#c81a3a")
+    red_l = C4("#ff4a6a")
+    red_d = C4("#8a1030")
+    navy = C4("#241c44")
+    cv.poly([(36, 68), (46, 68), (44, 90), (34, 90)], fill=navy)
+    cv.poly([(50, 68), (60, 68), (62, 90), (52, 90)], fill=navy)
+    cv.poly([(22, 32), (74, 32), (68, 52), (60, 72), (36, 72), (28, 52)], fill=red)
+    cv.poly([(22, 32), (74, 32), (72, 41), (24, 41)], fill=red_l)
+    for i in range(4):
+        cv.line(30 + i * 12, 38, 38 + i * 12, 70, C4("#f2eaf0"), 1.6)
+        cv.line(42 + i * 10, 38, 30 + i * 10, 70, C4("#f2eaf0"), 1.0)
+    cv.poly([(42, 44), (54, 44), (48, 58)], fill=navy)
+    cv.ellipse(24, 34, 9, 8, fill=navy)
+    cv.ellipse(72, 34, 9, 8, fill=navy)
+    cv.poly([(8, 40), (22, 40), (22, 62), (10, 62)], fill=navy)
+    cv.poly([(74, 40), (88, 40), (86, 62), (74, 62)], fill=navy)
+    cv.circle(16, 66, 6.4, fill=red_l)
+    cv.circle(80, 66, 6.4, fill=red_l)
+    cv.ellipse(48, 18, 12, 11, fill=red)
+    cv.poly([(36, 12), (30, 0), (40, 8)], fill=red_l)
+    cv.poly([(60, 12), (66, 0), (56, 8)], fill=red_l)
+    cv.poly([(38, 16), (48, 22), (58, 16), (56, 26), (40, 26)], fill=red_d)
+    glow_eye(cv, 42, 17, 2.8, C4("#ffe04a"))
+    glow_eye(cv, 54, 17, 2.8, C4("#ffe04a"))
+    cv.line(44, 24, 52, 24, C4("#f2eaf0"), 1.4)
+    return cv.save(DIR_SPR, "stand_crimson", ow=1.9)
+
+
+def netero_statue():
+    """Статуя Гуаньинь Нетеро: 4 кадра — покой, замах, удар ладонью, удар вниз."""
+    gold = C4("#e8c24a")
+    gold_l = C4("#ffe58a")
+    gold_d = C4("#a8801e")
+
+    def base_cv():
+        cv = Cv(128, 128)
+        cv.glow(64, 62, 52, C4("#ffd24a"), 0.45)
+        cv.ellipse(64, 104, 30, 12, fill=C4("#2a2430"))
+        cv.ellipse(64, 100, 30, 10, fill=C4("#4a3a22"))
+        for i in range(5):
+            cv.arc(34 + i * 15, 98, 9, 6, 190, 350, gold_d, 3.0)
+        cv.poly([(46, 60), (82, 60), (88, 100), (40, 100)], fill=gold)
+        cv.poly([(46, 60), (82, 60), (80, 72), (48, 72)], fill=gold_l)
+        cv.poly([(64, 62), (70, 62), (68, 98), (64, 98)], fill=gold_d)
+        cv.line(52, 62, 26, 44, gold_d, 3.4, True)
+        cv.line(76, 62, 102, 44, gold_d, 3.4, True)
+        cv.circle(64, 44, 13, fill=gold_l)
+        cv.circle(64, 44, 13, outline=gold, width=2.4)
+        cv.circle(64, 40, 6, fill=gold)
+        cv.poly([(57, 30), (64, 20), (71, 30), (64, 26)], fill=gold_d)
+        cv.line(57, 46, 60, 48, C4("#3a2a12"), 1.4)
+        cv.line(71, 46, 68, 48, C4("#3a2a12"), 1.4)
+        cv.circle(64, 50, 1.6, fill=C4("#c84a2a"))
+        return cv
+
+    def arms_idle(cv):
+        cv.poly([(50, 66), (58, 66), (56, 88), (48, 86)], fill=gold_d)
+        cv.poly([(78, 66), (70, 66), (72, 88), (80, 86)], fill=gold_d)
+        cv.circle(53, 88, 5.4, fill=gold_l)
+        cv.circle(75, 88, 5.4, fill=gold_l)
+
+    def arms_raise(cv):
+        cv.poly([(78, 60), (88, 58), (96, 22), (86, 20)], fill=gold_d)
+        cv.circle(91, 18, 7.0, fill=gold_l)
+        cv.poly([(50, 66), (58, 66), (56, 88), (48, 86)], fill=gold_d)
+        cv.circle(53, 88, 5.4, fill=gold_l)
+
+    def arms_palm(cv):
+        cv.poly([(78, 54), (112, 44), (114, 62), (82, 70)], fill=gold)
+        cv.poly([(108, 40), (124, 38), (124, 66), (110, 64)], fill=gold_l)
+        for i in range(4):
+            cv.line(111 + i * 3.4, 40, 112 + i * 3.4, 26, gold_l, 2.4, True)
+        cv.poly([(50, 66), (58, 66), (56, 88), (48, 86)], fill=gold_d)
+        cv.circle(53, 88, 5.4, fill=gold_l)
+
+    def arms_slam(cv):
+        cv.poly([(44, 62), (56, 62), (46, 106), (34, 100)], fill=gold)
+        cv.poly([(72, 62), (84, 62), (94, 100), (82, 106)], fill=gold)
+        cv.circle(40, 104, 6.5, fill=gold_l)
+        cv.circle(88, 106, 6.5, fill=gold_l)
+
+    imgs = []
+    for fn in (arms_idle, arms_raise, arms_palm, arms_slam):
+        cv = base_cv()
+        fn(cv)
+        imgs.append(add_outline_img(cv.im, OUTLINE, 1.9, S))
+    return write_strip(imgs, DIR_SPR, "statue", 56)
+
+
+def prop_shrine():
+    """Храм «Гробница зла» Сукуны: тёмный храм с рогами и кровавой аурой."""
+    cv = Cv(200, 200)
+    cv.glow(100, 120, 86, C4("#ff2a4a"), 0.38)
+    dark = C4("#2a1420")
+    mid = C4("#4a1a2a")
+    red = C4("#c81a3a")
+    red_l = C4("#ff4a6a")
+    cv.rect(24, 168, 176, 190, fill=C4("#1c1018"), radius=6)
+    cv.rect(30, 160, 170, 172, fill=C4("#2a1622"), radius=4)
+    cv.rect(48, 120, 152, 162, fill=dark, radius=4)
+    cv.rect(54, 124, 146, 160, fill=C4("#1a0c14"), radius=3)
+    for x in (58, 78, 118, 138):
+        cv.rect(x, 122, x + 8, 160, fill=mid, radius=2)
+    cv.poly([(84, 160), (84, 136), (100, 126), (116, 136), (116, 160)], fill=C4("#0c0509"))
+    cv.poly([(88, 160), (88, 140), (100, 131), (112, 140), (112, 160)], fill=red)
+    cv.poly([(92, 160), (92, 144), (100, 137), (108, 144), (108, 160)], fill=red_l)
+    cv.poly([(30, 122), (170, 122), (150, 100), (50, 100)], fill=mid)
+    cv.poly([(30, 122), (170, 122), (164, 112), (36, 112)], fill=dark)
+    cv.line(30, 122, 22, 112, red, 4.0, True)
+    cv.line(170, 122, 178, 112, red, 4.0, True)
+    cv.rect(62, 76, 138, 102, fill=dark, radius=3)
+    for x in (72, 96, 122):
+        cv.rect(x, 78, x + 7, 100, fill=mid, radius=2)
+    cv.poly([(44, 78), (156, 78), (132, 54), (68, 54)], fill=mid)
+    cv.poly([(44, 78), (156, 78), (148, 68), (52, 68)], fill=dark)
+    cv.poly([(68, 54), (52, 22), (74, 44)], fill=red)
+    cv.poly([(132, 54), (148, 22), (126, 44)], fill=red)
+    cv.poly([(52, 22), (48, 8), (58, 18)], fill=red_l)
+    cv.poly([(148, 22), (152, 8), (142, 18)], fill=red_l)
+    cv.circle(100, 48, 9, fill=C4("#e8e0d8"))
+    cv.circle(96, 46, 2.6, fill=C4("#1a0c14"))
+    cv.circle(104, 46, 2.6, fill=C4("#1a0c14"))
+    cv.line(100, 54, 100, 58, C4("#1a0c14"), 2.0)
+    cv.circle(100, 70, 5.4, fill=C4("#ffd24a"))
+    for (x, y0, y1) in [(64, 124, 150), (136, 124, 152), (100, 132, 160)]:
+        cv.line(x, y0, x, y1, C4("#ff2a4a"), 2.0)
+    return cv.save(DIR_PROP, "shrine", ow=1.8)
+
+
+def prop_castle():
+    """Жёлтый замок Айзена (банкай): золотые башни, стены и шпили."""
+    cv = Cv(200, 200)
+    cv.glow(100, 120, 88, C4("#ffd24a"), 0.4)
+    y0 = C4("#e8b23a")
+    y1 = C4("#ffe07a")
+    y2 = C4("#a87a1e")
+    dk = C4("#3a2a10")
+    cv.rect(20, 172, 180, 192, fill=C4("#2a2210"), radius=6)
+    cv.rect(26, 164, 174, 176, fill=y2, radius=4)
+    cv.rect(76, 70, 124, 166, fill=y0, radius=4)
+    cv.rect(82, 78, 118, 160, fill=y1, radius=3)
+    cv.poly([(70, 70), (130, 70), (100, 28)], fill=y0)
+    cv.poly([(74, 68), (126, 68), (100, 36)], fill=y1)
+    cv.line(100, 28, 100, 6, y2, 3.2, True)
+    cv.circle(100, 6, 4.4, fill=C4("#fff2b0"))
+    for y in (86, 106, 126):
+        cv.rect(94, y, 106, y + 12, fill=dk, radius=5)
+    for cx in (46, 154):
+        cv.rect(cx - 16, 96, cx + 16, 164, fill=y0, radius=3)
+        cv.rect(cx - 10, 104, cx + 10, 158, fill=y1, radius=2)
+        cv.poly([(cx - 20, 96), (cx + 20, 96), (cx, 62)], fill=y0)
+        cv.poly([(cx - 15, 94), (cx + 15, 94), (cx, 70)], fill=y1)
+        cv.rect(cx - 5, 112, cx + 5, 124, fill=dk, radius=4)
+    for x in range(28, 172, 16):
+        cv.rect(x, 156, x + 9, 166, fill=y1, radius=1)
+    cv.poly([(88, 166), (88, 144), (100, 134), (112, 144), (112, 166)], fill=dk)
+    cv.poly([(92, 166), (92, 146), (100, 139), (108, 146), (108, 166)], fill=C4("#ffe98a"))
+    cv.line(46, 62, 46, 46, y2, 2.6, True)
+    cv.poly([(47, 46), (66, 52), (47, 58)], fill=C4("#ff6a8a"))
+    return cv.save(DIR_PROP, "castle_yellow", ow=1.8)
+
+
+def fx_steamroller():
+    """Асфальтоукладчик Дио (ROAD ROLLER DA) — паровой каток."""
+    cv = Cv(120, 120)
+    cv.glow(60, 64, 44, C4("#ffd24a"), 0.35)
+    yel = C4("#f2c23a")
+    yel_d = C4("#a8801e")
+    steel = C4("#8a94a4")
+    dk = C4("#2a2a34")
+    cv.rect(30, 26, 96, 40, fill=yel, radius=4)
+    cv.rect(34, 40, 60, 84, fill=yel_d, radius=4)
+    cv.rect(38, 46, 56, 62, fill=C4("#7ad2ff"), radius=3)
+    cv.poly([(30, 26), (40, 14), (92, 14), (98, 26)], fill=yel)
+    cv.rect(62, 62, 112, 100, fill=steel, radius=12)
+    cv.rect(66, 66, 108, 80, fill=C4("#b8c2d0"), radius=8)
+    cv.line(66, 84, 110, 84, C4("#5a6474"), 2.4)
+    cv.circle(86, 86, 10, fill=None, outline=dk, width=3.0)
+    cv.rect(44, 10, 52, 24, fill=dk, radius=2)
+    cv.circle(48, 8, 5, fill=(220, 220, 230, 140))
+    cv.circle(40, 4, 4, fill=(220, 220, 230, 100))
+    return cv.save(DIR_FX, "steamroller", ow=1.8)
+
+
+def fx_knife():
+    """Метательный нож Дио (остриё вправо)."""
+    cv = Cv(72, 40)
+    cv.glow(40, 20, 20, C4("#dbe6ff"), 0.3)
+    cv.poly([(18, 15), (66, 20), (18, 25)], fill=C4("#c8d2e2"))
+    cv.poly([(22, 17), (62, 20), (22, 23)], fill=C4("#f4f8ff"))
+    cv.rect(6, 16, 20, 24, fill=C4("#3a2a2a"), radius=2)
+    cv.rect(18, 13, 23, 27, fill=C4("#ffd24a"), radius=1)
+    cv.circle(8, 20, 2.4, fill=C4("#ffd24a"))
+    return cv.save(DIR_FX, "knife", ow=1.6)
+
+
+def fx_void():
+    """Картинка «Бескрайней пустоты» Годжо: космос, звёзды и знак бесконечности."""
+    size = 512
+    cx = cy = size / 2.0
+    im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    px = im.load()
+    for y in range(size):
+        for x in range(size):
+            dx = x - cx
+            dy = y - cy
+            r = math.hypot(dx, dy) / (size * 0.5)
+            if r > 1.0:
+                continue
+            ang = math.atan2(dy, dx)
+            sw = 0.5 + 0.5 * math.sin(ang * 3.0 + r * 9.0)
+            base_r = 10 + 40 * (1.0 - r) * sw + 26 * (1.0 - r)
+            base_g = 8 + 26 * (1.0 - r) * sw + 12 * (1.0 - r)
+            base_b = 44 + 90 * (1.0 - r) * (0.6 + 0.4 * sw) + 60 * (1.0 - r)
+            a = 255 if r < 0.96 else int(255 * max(0.0, (1.0 - r) / 0.04))
+            px[x, y] = (int(base_r), int(base_g), int(base_b), a)
+    glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse([cx - 96, cy - 96, cx + 96, cy + 96], fill=(150, 200, 255, 110))
+    glow = glow.filter(ImageFilter.GaussianBlur(46))
+    im.alpha_composite(glow)
+    d = ImageDraw.Draw(im)
+    rnd = random.Random(4242)
+    for i in range(620):
+        a0 = rnd.uniform(0, 2 * math.pi)
+        rr = (rnd.random() ** 0.6) * 246
+        sx = cx + math.cos(a0) * rr
+        sy = cy + math.sin(a0) * rr
+        s = rnd.choice((1, 1, 1, 2, 2, 3))
+        c = rnd.choice(((255, 255, 255), (200, 230, 255), (255, 230, 200), (190, 170, 255)))
+        d.ellipse([sx - s, sy - s, sx + s, sy + s], fill=c + (235,))
+    for i, rr in enumerate((248, 226, 198, 162, 122, 86)):
+        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=(170, 210, 255, 90 - i * 10), width=2)
+    for i in range(28):
+        a1 = math.tau * i / 28.0
+        r0 = 150 + 22 * math.sin(i * 1.7)
+        d.line([cx + math.cos(a1) * r0, cy + math.sin(a1) * r0,
+                cx + math.cos(a1) * 250, cy + math.sin(a1) * 250], fill=(200, 230, 255, 55), width=3)
+    pts = []
+    a0 = 116.0
+    for i in range(0, 361, 3):
+        t = math.radians(i)
+        den = 1.0 + math.sin(t) ** 2
+        pts.append((cx + a0 * math.cos(t) / den, cy + a0 * math.sin(t) * math.cos(t) / den))
+    for wdt, col in ((26, (110, 165, 255, 70)), (14, (190, 225, 255, 150)), (6, (255, 255, 255, 240))):
+        d.line(pts, fill=col, width=wdt, joint="curve")
+    p = os.path.join(DIR_FX, "void.png")
+    im.save(p)
+    return p
+
+
 def main():
     heroes()
+    heroes_jjba()
     summon_shadow()
     summon_ber()
     summon_igris()
+    summon_stand_world()
+    summon_stand_crimson()
+    netero_statue()
     mob_rat()
     mob_boar()
     mob_crow()
@@ -1925,6 +2355,8 @@ def main():
     prop_snow_patch()
     prop_flower()
     prop_world_tree()
+    prop_shrine()
+    prop_castle()
     poster_girl("poster_girl_1", C4("#f2d24a"), C4("#3a2a5a"), C4("#e86a8a"), C4("#4a8aff"), "twin")
     poster_girl("poster_girl_2", C4("#6ad8ff"), C4("#2a3a6a"), C4("#f2f2f8"), C4("#8a4aff"), "long")
     poster_girl("poster_girl_3", C4("#ff8ac8"), C4("#4a1a3a"), C4("#3a2a4a"), C4("#ff4a8a"), "twin")
@@ -1954,6 +2386,9 @@ def main():
     fx_sun()
     fx_xp_gem()
     fx_shadow_bolt()
+    fx_steamroller()
+    fx_knife()
+    fx_void()
     for (nm, bg, fg, sh) in ICONS:
         icon(nm, C4(bg), C4(fg), sh)
     print("sprites done")

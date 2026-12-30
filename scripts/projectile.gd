@@ -60,7 +60,7 @@ func setup(g: Node2D, p: Dictionary) -> void:
 		_sprite.texture = tex
 		_sprite.scale = Vector2(_scale, _scale)
 		_sprite.modulate = _color
-		if p.get("rotate", spr_name in ["arrow", "dagger", "ice_shard", "shadow_bolt"]):
+		if p.get("rotate", spr_name in ["arrow", "dagger", "ice_shard", "shadow_bolt", "knife"]):
 			_sprite.rotation = _dir.angle()
 		add_child(_sprite)
 		# светящийся слой (аддитивный)
@@ -79,6 +79,9 @@ func setup(g: Node2D, p: Dictionary) -> void:
 
 func _physics_process(delta: float) -> void:
 	if _dead:
+		return
+	# «Остановка времени» Дио: снаряды врагов застывают в воздухе
+	if _enemy_owned and game.time_stop_time > 0.0:
 		return
 	_age += delta
 	if _age >= _life:

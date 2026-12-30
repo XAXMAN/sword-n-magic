@@ -22,6 +22,9 @@ const CAST_TIME := {
 	"wall": 0.28, "dash_strike": 0.30, "pull_target": 0.26, "shield": 0.22, "buff": 0.34,
 	"summon": 0.40, "clone": 0.30, "teleport_strike": 0.28, "multi_slash": 0.36,
 	"global_dot": 0.55, "exec_stream": 0.50, "exec_all": 0.75, "reflect": 0.26, "bankai": 0.85,
+	"cleave_plane": 0.22, "line": 0.36, "time_stop": 0.46, "time_stop_knives": 0.56,
+	"steamroller": 0.50, "punch_barrage": 0.30, "summon_stand": 0.50, "time_skip": 0.58,
+	"invuln": 0.20, "global_slow": 0.44, "doppio": 0.50,
 }
 
 var game: Node2D
@@ -58,6 +61,14 @@ var reflect_time := 0.0
 var bankai_active := false
 var bankai_next := 1
 var invuln := 0.0
+## «Бесконечность» Годжо: пока shield_time > 0 и shield_invuln — урона нет.
+var shield_invuln := false
+## Стенд (Дио / Диаволо): без него способности с "needs_stand" не работают.
+var stand_active := false
+var stand_kind := ""
+## Смена личности (Доппио): временный спрайт.
+var persona := ""
+var persona_time := 0.0
 
 var _atk_timer := 0.0
 var _face := 1.0
@@ -138,6 +149,13 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 58.0, 0, TAU, 48, Color(0.63, 0.85, 1.0, 0.55), 4.0)
 	if bankai_active:
 		draw_arc(Vector2.ZERO, 66.0, 0, TAU, 48, Color(1.0, 0.6, 0.75, 0.45), 3.0)
+	if stand_active:
+		draw_arc(Vector2.ZERO, 70.0, 0, TAU, 48, Color(1.0, 0.86, 0.35, 0.5), 3.0)
+		draw_arc(Vector2.ZERO, 77.0, 0, TAU, 48, Color(1.0, 0.9, 0.5, 0.2), 7.0)
+	if invuln > 0.5 and not shield_invuln:
+		draw_arc(Vector2.ZERO, 58.0, 0, TAU, 48, Color(1.0, 0.35, 0.45, 0.6), 4.0)
+	if persona != "":
+		draw_arc(Vector2.ZERO, 64.0, 0.0, PI, 24, Color(0.75, 0.5, 1.0, 0.55), 4.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -176,10 +194,17 @@ func _tick_timers(delta: float) -> void:
 		silence = maxf(0.0, silence - delta)
 	if shield_time > 0.0:
 		shield_time = maxf(0.0, shield_time - delta)
+		if shield_time <= 0.0:
+			shield_invuln = false
+			shield_repel = 0.0
 	if reflect_time > 0.0:
 		reflect_time = maxf(0.0, reflect_time - delta)
 	if invuln > 0.0:
 		invuln = maxf(0.0, invuln - delta)
+	if persona_time > 0.0:
+		persona_time = maxf(0.0, persona_time - delta)
+		if persona_time <= 0.0:
+			_restore_persona()
 	if _buff_time > 0.0:
 		_buff_time -= delta
 		if _buff_time <= 0.0:
@@ -412,6 +437,11 @@ func _try_ability(i: int) -> void:
 			game.say(global_position, "Сначала активируй банкай и применяй акты по порядку",
 				Color(1.0, 0.75, 0.85))
 			return
+	if ab.get("needs_stand", false) and not stand_active:
+		AudioManager.play_sfx("sfx_ui", -12.0, 0.7)
+		game.say(global_position, "Сначала призови стенд (%s)!" % AudioManager.key_name("ability_%d" % (i + 1)),
+			Color(1.0, 0.85, 0.4))
+		return
 	# --- подготовка (как в аниме): аура, стягивающиеся кольца, поза «зарядки»
 	var windup := float(ab.get("cast", -1.0))
 	if windup < 0.0:
@@ -509,6 +539,11 @@ func _nearest_enemy(rng: float) -> Node2D:
 func take_damage(amount: float, from_pos := Vector2.INF) -> void:
 	if game.over or invuln > 0.0:
 		return
+	# «Бесконечность» Годжо: урон не проходит вообще
+	if shield_time > 0.0 and shield_invuln:
+		game.spawn_vfx("ring", {"pos": global_position, "color": Color(0.6, 0.92, 1.0, 0.9),
+			"radius": 74.0, "width": 6.0, "life": 0.22})
+		return
 	var dmg_in := amount
 	if shield_time > 0.0:
 		dmg_in *= (1.0 - shield_reduce)
@@ -565,6 +600,41 @@ func day_label() -> String:
 	if f > 0.15:
 		return "Сумерки"
 	return "Ночь"
+
+
+## Смена личности на Доппио (способность Диаволо): временно подменяет спрайт.
+func set_persona(sprite_name: String, duration: float) -> void:
+	persona = sprite_name
+	persona_time = duration
+	_apply_body_texture(sprite_name)
+
+
+func _restore_persona() -> void:
+	if persona == "":
+		return
+	persona = ""
+	_apply_body_texture(String(data.sprite))
+
+
+func _apply_body_texture(sprite_name: String) -> void:
+	if _sprite == null:
+		return
+	var path := GameData.sprite_path(sprite_name)
+	if not ResourceLoader.exists(path):
+		return
+	_sprite.texture = load(path)
+	_sprite.hframes = FRAMES
+	_sprite.vframes = 1
+	_sprite.frame = _frame
+	_body_tex = null
+	_sprite_frames = maxi(1, int(_sprite.texture.get_width() / FRAMES))
+
+
+## Стенд исчез (истёк) — способности с "needs_stand" снова заблокированы.
+func clear_stand() -> void:
+	stand_active = false
+	stand_kind = ""
+	queue_redraw()
 
 
 func apply_stat(stat: String, value: float) -> void:

@@ -21,17 +21,31 @@
 
 Содержимое:
 
-- `sprites/` — 11 игровых персонажей (warrior, archer, mage, gojo, sukuna, toji,
-  escanor, netero, sung, aizen, kyoraku), 20 мобов (rat, bandit, boar, crow, wasp,
+- `sprites/` — 13 игровых персонажей (warrior, archer, mage, gojo, sukuna, toji,
+  escanor, netero, sung, aizen, kyoraku, **dio**, **diavolo**) + альтер-эго **doppio**,
+  20 мобов (rat, bandit, boar, crow, wasp,
   dark_elf, treant, hound, wraith, wisp, golem, snow_wolf, ice_shaman, bat, wyvern,
   succubus, witch, neko, gyaru, maid), 4 босса (bear_boss, elf_king, dragon,
-  otaku_boss), 3 призыва (summon_shadow, summon_ber, summon_igris);
+  otaku_boss), 3 призыва (summon_shadow, summon_ber, summon_igris),
+  2 стенда (**stand_world**, **stand_crimson**) и статуя Нетеро (**statue**, 4 позы);
 - `props/` — деревья, кусты, грибы, камни, валуны, сугробы, лёд, мёртвое дерево,
   цветы, Мировое древо, 6 постеров с аниме-тянками, 5 постеров с играми,
-  мебель комнаты отаку (полка, ТВ, компьютер, диван, полка с фигурками);
+  мебель комнаты отаку (полка, ТВ, компьютер, диван, полка с фигурками),
+  **храм Сукуны** (`shrine`) и **жёлтый замок Айзена** (`castle_yellow`);
 - `fx/` — снаряды (стрела, кинжал, ледяной осколок, файрбол, сферы, сердце, солнце,
-  теневой болт и др.) и кристалл опыта;
-- `icons/` — 59 иконок способностей (фон-градиент + пиктограмма).
+  теневой болт и др.), кристалл опыта, **асфальтоукладчик** (`steamroller`),
+  **нож Дио** (`knife`) и **картинка «Бескрайней пустоты»** (`void`, 512×512);
+- `icons/` — иконки способностей (фон-градиент + пиктограмма), включая новые
+  `icon_timestop`, `icon_knives`, `icon_roller`, `icon_muda`, `icon_stand_world`,
+  `icon_timeskip`, `icon_invuln`, `icon_slow`, `icon_doppio`, `icon_stand_crimson`,
+  `icon_cleave_plane`, `icon_grid_cut`, `icon_sun_fly`.
+
+## Фоны меню (`assets/menu`)
+
+4 иллюстрации 1280×720, **нарисованы кодом** — скрипт `tools/gen_menu_art.py`
+(Python + Pillow + numpy): аниме-тянка на фоне ночного неба и луны, битва героев
+с драконом-боссом, космическая «Бескрайняя пустота» Годжо со знаком ∞ и
+противостояние стендов Дио и Диаволо. Сторонние изображения не используются.
 
 ## Звук (`assets/audio`)
 
@@ -43,10 +57,13 @@
 - 9 треков **phonk в стиле DVRST** (drift-phonk, синтез с нуля): `phonk_menu`,
   4 темы локаций (`phonk_forest`, `phonk_elven`, `phonk_mountain`, `phonk_otaku`)
   и 4 босс-темы (`phonk_boss_*`);
-- 20 звуковых эффектов: `sfx_slash`, `sfx_hit`, `sfx_shoot`, `sfx_magic`,
+- 32 звуковых эффекта: `sfx_slash`, `sfx_hit`, `sfx_shoot`, `sfx_magic`,
   `sfx_fireball`, `sfx_explosion`, `sfx_dash`, `sfx_teleport`, `sfx_levelup`,
   `sfx_hurt`, `sfx_death`, `sfx_pickup`, `sfx_cast`, `sfx_beam`, `sfx_summon`,
-  `sfx_boss_roar`, `sfx_ui`, `sfx_silence`, `sfx_charge`, `sfx_warn`.
+  `sfx_boss_roar`, `sfx_ui`, `sfx_silence`, `sfx_charge`, `sfx_warn`,
+  а также новые: `sfx_punch`, `sfx_cleave`, `sfx_holy`, `sfx_timestop`, `sfx_knife`,
+  `sfx_roadroller`, `sfx_muda`, `sfx_stand`, `sfx_timeskip`, `sfx_infinity`,
+  `sfx_shrine`, `sfx_wryyy`.
 
 > Настоящие треки DVRST не используются (это защищённая авторским правом музыка);
 > все композиции написаны в похожем стиле с нуля. Свои легальные файлы можно
@@ -55,9 +72,9 @@
 ## Персонажи
 
 Персонажи вдохновлены известными аниме/манга-образами (Магическая битва, Семь
-смертных грехов, Hunter x Hunter, Solo Leveling, Bleach), но изображения
-оригинальные и сгенерированы процедурно; имена и способности приведены как
-фанатская отсылка.
+смертных грехов, Hunter x Hunter, Solo Leveling, Bleach, JoJo's Bizarre
+Adventure), но изображения оригинальные и сгенерированы процедурно; имена
+и способности приведены как фанатская отсылка.
 
 ## Прошлый билд
 

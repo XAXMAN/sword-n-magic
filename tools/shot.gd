@@ -51,6 +51,15 @@ func _ready() -> void:
 	g.player.max_hp = 99999.0
 	g.player.hp = 99999.0
 	g.player.xp_needed = 999999
+	# 4-й аргумент: "boss" — дождаться телеграфа босса, "ability:N" — какая способность
+	var cast_idx := 0
+	var want_boss := false
+	if _args.size() > 3:
+		var extra := String(_args[3])
+		if extra.begins_with("ability:"):
+			cast_idx = clampi(int(extra.split(":")[1]), 0, 4)
+		elif extra == "boss":
+			want_boss = true
 	await get_tree().physics_frame
 	for i in range(20):
 		await get_tree().physics_frame
@@ -60,7 +69,7 @@ func _ready() -> void:
 		var ang := TAU * float(i) / 7.0
 		var pos: Vector2 = g.player.global_position + Vector2.RIGHT.rotated(ang) * randf_range(170.0, 250.0)
 		g.spawn_enemy_at(ids[i % ids.size()], pos)
-	if _args.size() > 3 and String(_args[3]) == "boss":
+	if want_boss:
 		g._spawn_boss()
 		var waited := 0
 		while waited < 700:
@@ -70,9 +79,18 @@ func _ready() -> void:
 				break
 		for i in range(10):
 			await get_tree().physics_frame
+	# если способность требует стенд — сначала призываем его
+	if cast_idx < g.player.abilities.size() and g.player.abilities[cast_idx].get("needs_stand", false):
+		g.player.ability_cd[4] = 0.0
+		g.player._try_ability(4)
+		for i in range(3):
+			await get_tree().physics_frame
+		g.player._cast_left = 0.001
+		for i in range(8):
+			await get_tree().physics_frame
 	# способность: сначала кадр подготовки («зарядка» + кат-ин), потом выброс
-	g.player.ability_cd[0] = 0.0
-	g.player._try_ability(0)
+	g.player.ability_cd[cast_idx] = 0.0
+	g.player._try_ability(cast_idx)
 	for i in range(6):
 		await get_tree().physics_frame
 	await RenderingServer.frame_post_draw

@@ -1,0 +1,12 @@
+# Godot 4
+.godot/
+*.translation
+# локальная сборка (exe прикладывается к GitHub Releases, а не в git)
+build/
+*.tmp
+*.log
+
+# служебные файлы ОС
+Thumbs.db
+desktop.ini
+.DS_Store

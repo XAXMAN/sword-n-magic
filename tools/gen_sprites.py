@@ -1960,6 +1960,23 @@ ICONS = [
     ("icon_slow", "#3a1424", "#ff6a90", "slow"),
     ("icon_doppio", "#3a2440", "#c88aff", "mask"),
     ("icon_stand_crimson", "#4a1420", "#ff4a6a", "stand"),
+    # --- карточки прокачки (обычные / редкие / эпические / легендарные)
+    ("icon_xp", "#4a3a10", "#8ae8ff", "star"),
+    ("icon_crit", "#5a1a1a", "#ffd24a", "star"),
+    ("icon_vamp", "#4a1420", "#ff5a6a", "heart"),
+    ("icon_slowhit", "#20304a", "#9ad8ff", "slow"),
+    ("icon_poison", "#1a3a2a", "#8aff6a", "water"),
+    ("icon_burn", "#5a2a10", "#ff9a3a", "fire"),
+    ("icon_chain", "#3a2a1a", "#ffb04a", "nova"),
+    ("icon_shield_up", "#1a2a4a", "#8ad8ff", "shield"),
+    ("icon_double", "#3a1a3a", "#ff8ad0", "slash"),
+    ("icon_bloodthirst", "#4a1420", "#ff4a5a", "fist"),
+    ("icon_rage", "#5a1a1a", "#ff6a4a", "fire"),
+    ("icon_magnet_field", "#1a3a4a", "#8ae0ff", "wind"),
+    ("icon_feast", "#3a1420", "#ff7a9a", "heart"),
+    ("icon_immortal", "#3a3418", "#ffe86a", "shield"),
+    ("icon_meteor", "#5a1a1a", "#ff8a3a", "fire"),
+    ("icon_rewind", "#2a2a4a", "#a8d8ff", "rewind"),
 ]
 
 
@@ -2256,6 +2273,22 @@ def fx_knife():
     return cv.save(DIR_FX, "knife", ow=1.6)
 
 
+def fx_meteor():
+    """Метеор для легендарной карточки «Метеоритный дождь»."""
+    cv = Cv(96, 96)
+    cv.glow(48, 52, 40, C4("#ff7a2a"), 0.55)
+    cv.poly([(20, 22), (70, 34), (86, 58), (64, 76), (22, 70), (8, 44)], fill=C4("#ff8a2a"))
+    cv.poly([(26, 30), (62, 38), (74, 56), (60, 68), (30, 64), (18, 46)], fill=C4("#ffc24a"))
+    cv.ellipse(52, 50, 24, 22, fill=C4("#4a2a22"))
+    cv.ellipse(52, 50, 24, 22, outline=C4("#2a1614"), width=2.4)
+    cv.ellipse(46, 44, 12, 9, fill=C4("#7a4630"))
+    cv.poly([(36, 52), (48, 42), (58, 50), (50, 62), (40, 60)], fill=C4("#c8542a"))
+    cv.poly([(52, 40), (66, 46), (64, 58), (54, 52)], fill=C4("#ff8a3a"))
+    cv.line(40, 58, 56, 52, C4("#ffd24a"), 2.4)
+    cv.line(50, 44, 62, 50, C4("#ffd24a"), 1.8)
+    return cv.save(DIR_FX, "meteor", ow=1.8)
+
+
 def fx_void():
     """Картинка «Бескрайней пустоты» Годжо: космос, звёзды и знак бесконечности."""
     size = 512
@@ -2388,6 +2421,7 @@ def main():
     fx_shadow_bolt()
     fx_steamroller()
     fx_knife()
+    fx_meteor()
     fx_void()
     for (nm, bg, fg, sh) in ICONS:
         icon(nm, C4(bg), C4(fg), sh)

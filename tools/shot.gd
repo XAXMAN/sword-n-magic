@@ -46,6 +46,29 @@ func _ready() -> void:
 			print("SHOT saved ", out_path, " ", mimg.get_size())
 		get_tree().quit()
 		return
+	# режим "levelup": показать экран выбора карточек (обычные уже взяты — видны редкие+)
+	if cls == "levelup":
+		GameData.selected_class = "warrior"
+		GameData.selected_location = "forest"
+		var g2 = load("res://scenes/game.tscn").instantiate()
+		add_child(g2)
+		g2.player.xp_needed = 999999
+		for i in range(20):
+			await get_tree().physics_frame
+		for id in GameData.upgrades:
+			if String(GameData.upgrades[id].get("rarity", "common")) == "common":
+				g2.stat_levels[id] = int(GameData.upgrades[id].max)
+		g2._pending_levels = 1
+		g2._start_choice()
+		for i in range(12):
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var limg: Image = get_viewport().get_texture().get_image()
+		if limg != null:
+			limg.save_png(out_path)
+			print("SHOT saved ", out_path, " ", limg.get_size())
+		get_tree().quit()
+		return
 	var g = load("res://scenes/game.tscn").instantiate()
 	add_child(g)
 	g.player.max_hp = 99999.0

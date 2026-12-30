@@ -23,6 +23,8 @@ var loc: Dictionary
 var time := 0.0
 var kills := 0
 var over := false
+var result := ""          # "" | "win" | "lose" (для тестов баланса)
+var _last_choices: Array = []
 var stat_levels := {}
 var boss: Node2D = null
 var boss_spawned := false
@@ -42,6 +44,7 @@ var _stop_overlay: ColorRect
 var _pending_levels := 0
 var _choosing := false
 var _spawn_timer := 2.2
+var _meteor_t := 4.0
 var _queue: Array = []
 var _water_tick := 0.0
 var _shake_t := 0.0
@@ -305,6 +308,7 @@ func _physics_process(delta: float) -> void:
 	_update_time_fx(delta)
 	_update_water(delta)
 	_update_shield_repel(delta)
+	_update_passives(delta)
 	_process_queue(delta)
 
 	if not boss_spawned and time >= GameData.BOSS_TIME:
@@ -319,15 +323,19 @@ func _physics_process(delta: float) -> void:
 	_update_shake(delta)
 
 
-## Интервал спавна: в начале мобы появляются редко, дальше — всё чаще.
+## Интервал спавна: в начале мобы появляются редко, дальше — всё чаще (плавно).
 func _spawn_interval() -> float:
 	var k := clampf(time / GameData.BOSS_TIME, 0.0, 1.0)
-	return lerpf(2.7, 0.62, k * k)
+	return lerpf(3.2, 1.85, pow(k, 1.5))
 
 
-## Сила «волны» спавна: 1 в начале, до 4 к приходу босса.
+## Сила «волны» спавна: 1 в начале, 2 (с 70 с), 3 (со 125 с).
 func _spawn_batch_size() -> int:
-	return 1 + int(clampf(time / 45.0, 0.0, 3.0))
+	if time < 70.0:
+		return 1
+	if time < 125.0:
+		return 2
+	return 3
 
 
 ## Тряска камеры (способности, боссы).
@@ -398,6 +406,18 @@ func _run_scheduled(item: Dictionary) -> void:
 			_steamroller_hit(args[0], float(args[1]), float(args[2]), args[3])
 		"punch_fx":
 			_punch_burst(args[0], float(args[1]), args[2])
+		"basic_again":
+			# «Двойной удар»: повторная обычная атака
+			if is_instance_valid(args[0]) and not over:
+				var tgt = args[1]
+				if not is_instance_valid(tgt):
+					tgt = args[0]._nearest_enemy(float(args[0].basic.range))
+				if tgt != null:
+					args[0]._do_basic_attack(tgt, true)
+		"meteor_drop":
+			_meteor_drop(args[0], float(args[1]), float(args[2]))
+		"meteor_hit":
+			_meteor_hit(args[0], float(args[1]), float(args[2]))
 		"end_win":
 			_end(true)
 		_:
@@ -459,9 +479,79 @@ func _update_time_fx(delta: float) -> void:
 		_stop_overlay.color = c
 
 
+## Пассивные эффекты карточек: «Метеоритный дождь» (легендарная).
+func _update_passives(delta: float) -> void:
+	if over or not is_instance_valid(player):
+		return
+	if player.meteor_level > 0:
+		_meteor_t -= delta
+		if _meteor_t <= 0.0:
+			_meteor_t = 8.0
+			_spawn_meteor()
+
+
+func _spawn_meteor() -> void:
+	var pool := []
+	for e in enemies:
+		if is_instance_valid(e) and not e.dead:
+			pool.append(e)
+	if pool.is_empty():
+		return
+	var tgt: Node2D = pool[randi() % pool.size()]
+	var pos: Vector2 = tgt.global_position
+	var rad := 120.0
+	# урон растёт с уровнем карточки
+	var dmg_v: float = (55.0 + float(player.basic.dmg) * 1.2) * player.total_dmg_mult()
+	dmg_v *= 1.0 + 0.45 * float(player.meteor_level - 1)
+	spawn_zone({"pos": pos, "shape": "circle", "radius": rad, "duration": 0.5, "telegraph": true,
+		"color": Color(1.0, 0.55, 0.2, 0.55)})
+	_schedule(0.5, "meteor_drop", [pos, rad, dmg_v])
+
+
+func _meteor_drop(pos: Vector2, rad: float, dmg_v: float) -> void:
+	if over:
+		return
+	var tp := GameData.fx_path("meteor")
+	if ResourceLoader.exists(tp):
+		spawn_vfx("drop", {"pos": pos, "tex": load(tp), "scale": 1.9, "angle": 0.5,
+			"width": 480.0, "life": 0.3, "color": Color(1, 1, 1)})
+	_schedule(0.3, "meteor_hit", [pos, rad, dmg_v])
+
+
+func _meteor_hit(pos: Vector2, rad: float, dmg_v: float) -> void:
+	if over:
+		return
+	spawn_vfx("burst", {"pos": pos, "color": Color(1.0, 0.55, 0.22, 0.95), "radius": rad, "width": 14.0,
+		"life": 0.5})
+	spawn_vfx("ring", {"pos": pos, "color": Color(1.0, 0.78, 0.35, 0.9), "radius": rad * 1.08, "width": 8.0,
+		"life": 0.45})
+	AudioManager.play_sfx("sfx_explosion", -4.0, 0.9)
+	shake(8.0, 0.28)
+	for e in enemies.duplicate():
+		if not is_instance_valid(e):
+			continue
+		if e.global_position.distance_to(pos) <= rad + e.body_radius:
+			e.take_hit(dmg_v, {"knock": 120.0, "from": pos, "stun": 0.4})
+
+
+## Редкая карточка «Цепная реакция»: взрыв при убийстве врага.
+func _chain_explosion(pos: Vector2, src_radius: float) -> void:
+	var rad := 100.0 + src_radius * 1.4
+	var dmg_v: float = maxf(28.0, float(player.basic.dmg) * player.total_dmg_mult() * 1.1)
+	spawn_vfx("burst", {"pos": pos, "color": Color(1.0, 0.6, 0.25, 0.95), "radius": rad, "width": 10.0,
+		"life": 0.4})
+	AudioManager.play_sfx("sfx_explosion", -9.0, 1.3)
+	for o in enemies.duplicate():
+		if not is_instance_valid(o) or o.dead:
+			continue
+		if o.global_position.distance_to(pos) <= rad + o.body_radius:
+			o.set_meta("no_chain", true)
+			o.take_hit(dmg_v, {"knock": 90.0, "from": pos})
+
+
 # ------------------------------------------------------------- спавн врагов
 func _spawn_batch() -> void:
-	if enemies.size() > 200:
+	if enemies.size() > 130:
 		return
 	var batch := _spawn_batch_size()
 	for i in range(batch):
@@ -487,8 +577,8 @@ func spawn_enemy_at(id: String, pos: Vector2) -> Node2D:
 	pos.y = clampf(pos.y, 40.0, GameData.ARENA_SIZE - 40.0)
 	var e := Node2D.new()
 	e.set_script(EnemyScript)
-	var hp_scale := 1.0 + time / 60.0 * 0.30
-	var dmg_scale := 1.0 + time / 120.0 * 0.30
+	var hp_scale := 1.0 + time / 90.0 * 0.30
+	var dmg_scale := 1.0 + time / 150.0 * 0.25
 	e.setup(self, player, id, hp_scale, dmg_scale)
 	e.global_position = pos
 	_enemies_root.add_child(e)
@@ -526,6 +616,13 @@ func on_enemy_killed(e: Node2D) -> void:
 		_gems_root.add_child(gem)
 	spawn_vfx("burst", {"pos": e.global_position, "color": Color(1, 0.85, 0.5, 0.85),
 		"radius": maxf(28.0, e.body_radius * 2.0), "width": 5.0, "life": 0.35})
+	if is_instance_valid(player):
+		# «Кровавый пир» (эпик): убийства лечат на 1% макс. HP за уровень
+		if player.blood_feast > 0.0:
+			player.heal(player.max_hp * player.blood_feast)
+		# «Цепная реакция» (редкая): шанс взрыва при убийстве
+		if player.chain_chance > 0.0 and not e.has_meta("no_chain") and randf() < player.chain_chance:
+			_chain_explosion(e.global_position, float(e.body_radius))
 	if e == boss:
 		_on_boss_killed(e)
 
@@ -638,8 +735,8 @@ func _skip_time(sec: float) -> void:
 	if over or not is_instance_valid(player):
 		return
 	var ppos: Vector2 = player.global_position
-	var dps: float = float(player.basic.dmg) * player.dmg_mult * player.buff_dmg
-	var atk_rate: float = float(player.atk_mult) / maxf(float(player.basic.cd), 0.05)
+	var dps: float = player.base_dmg()
+	var atk_rate: float = player.total_atk_mult() / maxf(float(player.basic.cd), 0.05)
 	var reach: float = float(player.basic.range) * float(player.area_mult) + 60.0
 	for e in enemies.duplicate():
 		if not is_instance_valid(e) or e.dead:
@@ -845,7 +942,7 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 	var pp: Vector2 = pl.global_position
 	var dir: Vector2 = pl.aim_dir()
 	var am: float = pl.area_mult
-	var dmg: float = float(ab.get("dmg", 0.0)) * pl.dmg_mult * pl.buff_dmg
+	var dmg: float = float(ab.get("dmg", 0.0)) * pl.total_dmg_mult()
 	var knock := float(ab.get("knock", 0.0))
 	var slow := float(ab.get("slow", 0.0))
 	var freeze := float(ab.get("freeze", 0.0))
@@ -853,6 +950,9 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 	# Нетеро: перед атакой статуи она появляется и «проигрывает» удар
 	if ab.get("statue", false):
 		_spawn_statue(pp, dir, col)
+	# аниме-реплика способности (mp3), если задана
+	if ab.has("voice"):
+		AudioManager.play_voice(String(ab.voice), -2.0)
 	match kind:
 		"melee":
 			var rng := float(ab.get("range", 110.0)) * am
@@ -1052,7 +1152,7 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 			say(pp, String(ab.name), col)
 		"global_dot":
 			water_time = float(ab.get("duration", 10.0))
-			water_dps = float(ab.get("dps", 20.0)) * pl.dmg_mult
+			water_dps = float(ab.get("dps", 20.0)) * pl.total_dmg_mult()
 			AudioManager.play_sfx(ab.get("sfx", "sfx_cast"), -3.0)
 			spawn_vfx("ring", {"pos": pp, "color": col, "radius": 320.0, "width": 10.0, "life": 0.9})
 			say(pp, String(ab.name) + ": вода заливает арену!", col)
@@ -1265,19 +1365,41 @@ func _start_choice() -> void:
 	if choices.is_empty():
 		_pending_levels = 0
 		return
+	_last_choices = choices
 	_choosing = true
 	get_tree().paused = true
 	_levelup.show_choices(choices)
 
 
 func _roll_choices() -> Array:
+	# Взвешенный выбор по редкости: обычные попадаются часто, легендарные — редко.
+	# Чем выше уровень героя, тем чуть чаще выпадают редкие/эпические/легендарные.
 	var avail := []
 	for id in GameData.upgrades:
 		var u: Dictionary = GameData.upgrades[id]
-		if int(stat_levels.get(id, 0)) < int(u.max):
-			avail.append({"id": id, "next_level": int(stat_levels.get(id, 0)) + 1})
-	avail.shuffle()
-	return avail.slice(0, mini(3, avail.size()))
+		var lv := int(stat_levels.get(id, 0))
+		if lv >= int(u.max):
+			continue
+		var rarity := String(u.get("rarity", "common"))
+		var w: float = float(GameData.RARITY_WEIGHTS.get(rarity, 100.0))
+		if rarity != "common":
+			w *= 1.0 + float(player.level) * 0.02
+		avail.append({"id": id, "next_level": lv + 1, "weight": w})
+	var out := []
+	while out.size() < 3 and not avail.is_empty():
+		var total := 0.0
+		for a in avail:
+			total += float(a.weight)
+		var roll := randf() * total
+		var pick := 0
+		for i in range(avail.size()):
+			roll -= float(avail[i].weight)
+			if roll <= 0.0:
+				pick = i
+				break
+		out.append({"id": avail[pick].id, "next_level": avail[pick].next_level})
+		avail.remove_at(pick)
+	return out
 
 
 func _apply_upgrade(id: String) -> void:
@@ -1301,6 +1423,7 @@ func _end(win: bool) -> void:
 	if over:
 		return
 	over = true
+	result = "win" if win else "lose"
 	get_tree().paused = true
 	if _levelup != null and _levelup.has_method("hide_choices"):
 		_levelup.hide_choices()

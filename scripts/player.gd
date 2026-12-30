@@ -44,6 +44,32 @@ var regen := 0.0
 var cd_mult := 1.0
 var dash_mult := 1.0
 var area_mult := 1.0
+# --- бонусы карточек прокачки
+var xp_mult := 1.0
+var crit_chance := 0.0        # шанс крита (урон x3)
+var lifesteal := 0.0          # доля урона в лечение
+var hit_slow := 0.0           # замедление от попаданий
+var poison_frac := 0.0        # яд: доля базового урона в сек
+var burn_frac := 0.0          # поджог: доля базового урона в сек
+var chain_chance := 0.0       # шанс взрыва при убийстве
+var hit_shield_level := 0     # щит-поглотитель удара
+var shield_charge := 0.0
+var double_chance := 0.0      # шанс двойного удара
+var bloodthirst := 0.0        # +урон при HP < 50%
+var rage := 0.0               # +скорость атаки при HP < 30%
+var magnet_field := 0.0       # притяжение опыта в радиусе (Эпик)
+var blood_feast := 0.0        # лечение за убийство (доля от макс. HP)
+var immortal_level := 0
+var immortal_cd_left := 0.0
+var meteor_level := 0
+var rewind_level := 0
+var rewind_cd_left := 0.0
+var _hp_hist: Array = []
+var _hp_hist_t := 0.0
+# --- статистика для баланс-тестов
+var stat_dmg_dealt := 0.0
+var stat_dmg_taken := 0.0
+var stat_healed := 0.0
 
 var level := 1
 var xp := 0
@@ -69,6 +95,8 @@ var stand_kind := ""
 ## Смена личности (Доппио): временный спрайт.
 var persona := ""
 var persona_time := 0.0
+## Прицел для ботов баланс-теста (Vector2.ZERO — обычный прицел по мыши).
+var aim_override := Vector2.ZERO
 
 var _atk_timer := 0.0
 var _face := 1.0
@@ -89,6 +117,7 @@ var _after_t := 0.0
 var _knock_vel := Vector2.ZERO
 var _bob := 0.0
 var _buff_time := 0.0
+var _buff_hp_bonus := 0.0
 var _regen_acc := 0.0
 var _step_t := 0.0
 var _walk_t := 0.0
@@ -156,6 +185,11 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 58.0, 0, TAU, 48, Color(1.0, 0.35, 0.45, 0.6), 4.0)
 	if persona != "":
 		draw_arc(Vector2.ZERO, 64.0, 0.0, PI, 24, Color(0.75, 0.5, 1.0, 0.55), 4.0)
+	# карточка «Щит»: кольцо заряжается и вспыхивает, когда готово поглотить удар
+	if hit_shield_level > 0:
+		var sk := clampf(shield_charge / maxf(hit_shield_cd(), 0.1), 0.0, 1.0)
+		draw_arc(Vector2.ZERO, 50.0, -PI * 0.5, -PI * 0.5 + TAU * sk, 36,
+			Color(0.55, 0.85, 1.0, 0.65 if sk < 1.0 else 0.9), 4.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -205,11 +239,25 @@ func _tick_timers(delta: float) -> void:
 		persona_time = maxf(0.0, persona_time - delta)
 		if persona_time <= 0.0:
 			_restore_persona()
+	# --- карточки прокачки: щит, бессмертие, «Время назад»
+	if hit_shield_level > 0:
+		shield_charge = minf(hit_shield_cd(), shield_charge + delta)
+	if immortal_cd_left > 0.0:
+		immortal_cd_left = maxf(0.0, immortal_cd_left - delta)
+	if rewind_cd_left > 0.0:
+		rewind_cd_left = maxf(0.0, rewind_cd_left - delta)
+	_tick_hp_history(delta)
 	if _buff_time > 0.0:
 		_buff_time -= delta
 		if _buff_time <= 0.0:
 			buff_dmg = 1.0
 			buff_speed = 1.0
+			# временный бонус HP (например, «Благословение Солнца») снимается вместе с баффом
+			if _buff_hp_bonus > 0.0:
+				max_hp = maxf(1.0, max_hp - _buff_hp_bonus)
+				_buff_hp_bonus = 0.0
+				hp = minf(hp, max_hp)
+				hp_changed.emit(hp, max_hp)
 	if _hurt_flash > 0.0:
 		_hurt_flash -= delta
 	if regen > 0.0 and hp < max_hp:
@@ -317,12 +365,12 @@ func _tick_basic_attack(delta: float) -> void:
 	var target := _nearest_enemy(float(basic.range))
 	if target == null:
 		return
-	_atk_timer = float(basic.cd) / atk_mult
+	_atk_timer = float(basic.cd) / total_atk_mult()
 	_do_basic_attack(target)
 
 
-func _do_basic_attack(target: Node2D) -> void:
-	var dmg := float(basic.dmg) * dmg_mult * buff_dmg
+func _do_basic_attack(target: Node2D, extra := false) -> void:
+	var dmg := base_dmg()
 	var to: Vector2 = target.global_position - global_position
 	_atk_anim = 0.2
 	_atk_anim_total = 0.2
@@ -341,6 +389,80 @@ func _do_basic_attack(target: Node2D) -> void:
 		AudioManager.play_sfx(basic.get("sfx", "sfx_shoot"), -8.0)
 		game.spawn_vfx("puff", {"pos": global_position + to.normalized() * 30.0, "color": color,
 			"radius": 18.0, "width": 3.0, "life": 0.18})
+	# «Двойной удар»: шанс нанести удар дважды
+	if not extra and double_chance > 0.0 and randf() < double_chance:
+		game.spawn_vfx("text", {"pos": global_position + Vector2(0, -58), "text": "x2",
+			"color": Color(1.0, 0.82, 0.95), "life": 0.45, "font_size": 14})
+		game._schedule(0.09, "basic_again", [self, target])
+
+
+# ------------------------------------------------------------- боевые множители
+
+## Итоговый множитель урона (баффы + «Жажда крови» при HP < 50%).
+func total_dmg_mult() -> float:
+	var m := dmg_mult * buff_dmg
+	if bloodthirst > 0.0 and hp < max_hp * 0.5:
+		m *= 1.0 + bloodthirst
+	return m
+
+
+## Итоговый множитель скорости обычной атаки (баффы + «Ярость» при HP < 30%).
+func total_atk_mult() -> float:
+	var a := atk_mult
+	if rage > 0.0 and hp < max_hp * 0.3:
+		a *= 1.0 + rage
+	return a
+
+
+## Базовый урон обычной атаки со всеми множителями.
+func base_dmg() -> float:
+	return float(basic.dmg) * total_dmg_mult()
+
+
+## Урон в секунду для яда/поджога: доля от базового урона.
+func dot_dps(frac: float) -> float:
+	return base_dmg() * frac
+
+
+func hit_shield_cd() -> float:
+	return 7.0 if hit_shield_level >= 2 else 10.0
+
+
+func immortal_cd_total() -> float:
+	return 40.0 if immortal_level >= 2 else 60.0
+
+
+func rewind_cd_total() -> float:
+	return 30.0 if rewind_level >= 2 else 45.0
+
+
+## «Время назад» (легендарная карточка): откат HP к значению 5 секунд назад.
+func _tick_hp_history(delta: float) -> void:
+	if rewind_level <= 0:
+		return
+	_hp_hist_t -= delta
+	if _hp_hist_t <= 0.0:
+		_hp_hist_t = 0.25
+		_hp_hist.append({"t": float(game.time), "hp": hp})
+		while _hp_hist.size() > 48:
+			_hp_hist.pop_front()
+	if rewind_cd_left > 0.0:
+		return
+	var old_t: float = float(game.time) - 5.0
+	var old_hp := hp
+	for item in _hp_hist:
+		if float(item.t) <= old_t:
+			old_hp = float(item.hp)
+			break
+	if old_hp > hp + 2.0:
+		rewind_cd_left = rewind_cd_total()
+		hp = minf(max_hp, old_hp)
+		_hp_hist.clear()
+		hp_changed.emit(hp, max_hp)
+		AudioManager.play_sfx("sfx_timeskip", -3.0, 0.85)
+		game.spawn_vfx("ring", {"pos": global_position, "color": Color(0.72, 0.86, 1.0, 0.9),
+			"radius": 130.0, "width": 8.0, "life": 0.5})
+		game.say(global_position, "Время назад!", Color(0.78, 0.9, 1.0))
 
 
 func _tick_input() -> void:
@@ -508,7 +630,10 @@ func body_texture() -> Texture2D:
 
 
 ## Вектор от игрока к курсору мыши (в мировых координатах).
+## aim_override используется ботами в баланс-тестах (вместо мыши).
 func _mouse_vec() -> Vector2:
+	if aim_override != Vector2.ZERO:
+		return aim_override
 	var m := get_global_mouse_position() - global_position
 	if m.length() < 0.0001:
 		return Vector2.ZERO
@@ -544,12 +669,22 @@ func take_damage(amount: float, from_pos := Vector2.INF) -> void:
 		game.spawn_vfx("ring", {"pos": global_position, "color": Color(0.6, 0.92, 1.0, 0.9),
 			"radius": 74.0, "width": 6.0, "life": 0.22})
 		return
+	# Карточка «Щит»: раз в N секунд поглощает один удар
+	if hit_shield_level > 0 and shield_charge >= hit_shield_cd():
+		shield_charge = 0.0
+		invuln = 0.25
+		AudioManager.play_sfx("sfx_infinity", -9.0, 1.35)
+		game.spawn_vfx("ring", {"pos": global_position, "color": Color(0.55, 0.85, 1.0, 0.95),
+			"radius": 70.0, "width": 7.0, "life": 0.35})
+		game.say(global_position, "Щит!", Color(0.62, 0.88, 1.0))
+		return
 	var dmg_in := amount
 	if shield_time > 0.0:
 		dmg_in *= (1.0 - shield_reduce)
 	if reflect_time > 0.0 and from_pos != Vector2.INF:
 		game.reflect_damage(from_pos, amount)
 	hp -= dmg_in
+	stat_dmg_taken += dmg_in
 	_hurt_flash = 0.14
 	invuln = 0.2
 	hp_changed.emit(hp, max_hp)
@@ -559,6 +694,17 @@ func take_damage(amount: float, from_pos := Vector2.INF) -> void:
 	if from_pos != Vector2.INF:
 		knockback((global_position - from_pos).normalized() * 150.0)
 	if hp <= 0.0:
+		# Легендарная карточка «Бессмертие»: раз в 60 сек при смертельном уроне остаётся 1 HP
+		if immortal_level > 0 and immortal_cd_left <= 0.0:
+			immortal_cd_left = immortal_cd_total()
+			hp = 1.0
+			invuln = maxf(invuln, 0.6)
+			hp_changed.emit(hp, max_hp)
+			AudioManager.play_sfx("sfx_levelup", -3.0, 0.6)
+			game.spawn_vfx("burst", {"pos": global_position, "color": Color(1.0, 0.9, 0.45, 0.95),
+				"radius": 150.0, "width": 10.0, "life": 0.6})
+			game.say(global_position, "Бессмертие!", Color(1.0, 0.9, 0.45))
+			return
 		hp = 0.0
 		AudioManager.play_sfx("sfx_death", -2.0)
 		died.emit()
@@ -569,7 +715,11 @@ func knockback(vec: Vector2) -> void:
 
 
 func heal(amount: float) -> void:
+	if amount <= 0.0 or hp >= max_hp:
+		return
+	var before := hp
 	hp = minf(max_hp, hp + amount)
+	stat_healed += hp - before
 	hp_changed.emit(hp, max_hp)
 
 
@@ -578,6 +728,10 @@ func apply_buff(dmg_mult_v: float, speed_mult_v: float, duration: float, hp_bonu
 	buff_speed = maxf(buff_speed, speed_mult_v)
 	_buff_time = maxf(_buff_time, duration)
 	if hp_bonus > 0.0:
+		# бонус HP действует только пока активен бафф (не копится навсегда)
+		if _buff_hp_bonus > 0.0:
+			max_hp = maxf(1.0, max_hp - _buff_hp_bonus)
+		_buff_hp_bonus = hp_bonus
 		max_hp += hp_bonus
 		hp = minf(max_hp, hp + hp_bonus)
 		hp_changed.emit(hp, max_hp)
@@ -659,10 +813,43 @@ func apply_stat(stat: String, value: float) -> void:
 			dash_mult = maxf(0.25, dash_mult * (1.0 - value))
 		"area":
 			area_mult += value
+		"xp":
+			xp_mult += value
+		"crit":
+			crit_chance += value
+		"lifesteal":
+			lifesteal += value
+		"hit_slow":
+			hit_slow += value
+		"poison":
+			poison_frac += value
+		"burn":
+			burn_frac += value
+		"chain":
+			chain_chance += value
+		"hit_shield":
+			hit_shield_level += 1
+			shield_charge = hit_shield_cd()
+		"double":
+			double_chance += value
+		"bloodthirst":
+			bloodthirst += value
+		"rage":
+			rage += value
+		"magnet_field":
+			magnet_field += value
+		"blood_feast":
+			blood_feast += value
+		"immortal":
+			immortal_level += 1
+		"meteor":
+			meteor_level += 1
+		"rewind":
+			rewind_level += 1
 
 
 func add_xp(amount: int) -> void:
-	xp += amount
+	xp += int(round(float(amount) * xp_mult))
 	while xp >= xp_needed:
 		xp -= xp_needed
 		level += 1

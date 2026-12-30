@@ -35,7 +35,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var to: Vector2 = game.player.global_position - global_position
 	var dist := to.length()
-	if dist < game.player.magnet:
+	if dist < maxf(game.player.magnet, game.player.magnet_field):
 		_vel = _vel.lerp(to.normalized() * 460.0, clampf(delta * 8.0, 0.0, 1.0))
 		global_position += _vel * delta
 	else:

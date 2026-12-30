@@ -18,6 +18,11 @@ var dead := false
 
 var _hit_cd := 0.0
 var _flash := 0.0
+var _dot_t := 0.0
+var _poison_t := 0.0
+var _poison_dps := 0.0
+var _burn_t := 0.0
+var _burn_dps := 0.0
 var _slow := 0.0
 var _slow_timer := 0.0
 var _stun := 0.0
@@ -108,6 +113,9 @@ func _physics_process(delta: float) -> void:
 		_freeze -= delta
 	if _hit_cd > 0.0:
 		_hit_cd -= delta
+	_tick_dots(delta)
+	if dead:
+		return  # мог умереть от яда/поджога
 
 	if _spawn_t < 0.25:
 		_spawn_t += delta
@@ -364,8 +372,21 @@ func _boss_exec(pat: String, dir: Vector2) -> void:
 func take_hit(amount: float, opts := {}) -> void:
 	if dead:
 		return
+	var pl = game.player if game != null else null
+	var is_dot: bool = opts.get("dot", false)
+	# Редкая карточка «Критический удар»: шанс нанести x3 урон
+	var is_crit := false
+	if pl != null and not is_dot and float(pl.crit_chance) > 0.0 and randf() < float(pl.crit_chance):
+		amount *= 3.0
+		is_crit = true
+	var hp_before := hp
 	hp -= amount
-	_flash = 0.12
+	if not is_dot:
+		_flash = 0.18 if is_crit else 0.12
+	if is_crit and game != null:
+		game.spawn_vfx("text", {"pos": global_position + Vector2(0, -34), "text": "КРИТ!",
+			"color": Color(1.0, 0.86, 0.32), "life": 0.45, "font_size": 13})
+		AudioManager.play_sfx("sfx_hit", -10.0, 1.5)
 	var resist := 0.35 if is_boss else 1.0
 	if opts.has("knock") and float(opts.knock) > 0.0:
 		var from: Vector2 = opts.get("from", global_position)
@@ -379,8 +400,49 @@ func take_hit(amount: float, opts := {}) -> void:
 		_freeze = maxf(_freeze, float(opts.freeze) * resist)
 	if opts.has("stun") and float(opts.stun) > 0.0:
 		_stun = maxf(_stun, float(opts.stun) * resist)
+	if pl != null:
+		pl.stat_dmg_dealt += amount
+		if not is_dot:
+			# «Вампиризм»: доля реально нанесённого урона идёт в лечение
+			if float(pl.lifesteal) > 0.0:
+				pl.heal(minf(amount, maxf(hp_before, 0.0)) * float(pl.lifesteal))
+			# «Замедление»: попадания замедляют врага на 15% на 1 сек
+			if float(pl.hit_slow) > 0.0:
+				apply_slow(float(pl.hit_slow), 1.0)
+			# «Ядовитость» и «Поджог»: DoT от базового урона
+			if float(pl.poison_frac) > 0.0:
+				_poison_dps = maxf(_poison_dps, pl.dot_dps(float(pl.poison_frac)))
+				_poison_t = 3.0
+			if float(pl.burn_frac) > 0.0:
+				_burn_dps = maxf(_burn_dps, pl.dot_dps(float(pl.burn_frac)))
+				_burn_t = 2.0
 	if hp <= 0.0:
 		die()
+
+
+## Тики яда и поджога (каждые 0.5 с).
+func _tick_dots(delta: float) -> void:
+	if _poison_t <= 0.0 and _burn_t <= 0.0:
+		return
+	if _poison_t > 0.0:
+		_poison_t -= delta
+		if _poison_t <= 0.0:
+			_poison_dps = 0.0
+	if _burn_t > 0.0:
+		_burn_t -= delta
+		if _burn_t <= 0.0:
+			_burn_dps = 0.0
+	_dot_t -= delta
+	if _dot_t > 0.0:
+		return
+	_dot_t = 0.5
+	var d := (_poison_dps + _burn_dps) * 0.5
+	if d <= 0.0 or dead:
+		return
+	var col := Color(0.55, 1.0, 0.45, 0.85) if _poison_dps >= _burn_dps else Color(1.0, 0.6, 0.22, 0.9)
+	game.spawn_vfx("puff", {"pos": global_position, "color": col, "radius": maxf(16.0, body_radius * 1.1),
+		"width": 3.0, "life": 0.28})
+	take_hit(d, {"dot": true})
 
 
 func apply_slow(amount: float, duration: float) -> void:

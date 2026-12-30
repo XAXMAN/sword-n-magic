@@ -49,6 +49,12 @@ func _run_case(cls: String, loc: String, fast: bool) -> void:
 		print("SMOKE FAIL: no player for ", cls, " / ", loc)
 		g.queue_free()
 		return
+	# уровень не мешает тесту (иначе игра встанет на паузе выбора карточки)
+	pl.xp_needed = 999999
+	# применяем все карточки прокачки — проверка новых механик (крит, яд, щит, метеор и т.д.)
+	for id in GameData.upgrades:
+		var u: Dictionary = GameData.upgrades[id]
+		pl.apply_stat(String(u.stat), float(u.value))
 	# мобы всех типов локации
 	var ids: Array = g.loc.enemies
 	for i in range(15):

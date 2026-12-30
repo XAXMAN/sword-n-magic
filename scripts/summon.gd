@@ -108,7 +108,7 @@ func _physics_process(delta: float) -> void:
 		global_position += to.normalized() * move_speed * 0.35 * delta
 	if dist <= attack_range + 12.0 and _atk_timer <= 0.0:
 		_atk_timer = attack_cd
-		var dmg := base_dmg * dmg_mult * float(game.player.dmg_mult)
+		var dmg := base_dmg * dmg_mult * float(game.player.total_dmg_mult())
 		target.take_hit(dmg, {"knock": 40.0, "from": global_position})
 		game.spawn_vfx("slash", {"pos": global_position, "angle": to.angle(), "arc": 1.3,
 			"radius": attack_range * 0.9, "color": color, "width": 5.0, "life": 0.18})

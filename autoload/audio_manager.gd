@@ -25,6 +25,7 @@ var keybinds := {
 
 var _music_players: Array = []
 var _sfx_players: Array = []
+var _voice_players: Array = []
 var _cur := 0
 var _cur_name := ""
 var _cache := {}
@@ -44,6 +45,11 @@ func _ready() -> void:
 		var s := AudioStreamPlayer.new()
 		add_child(s)
 		_sfx_players.append(s)
+	# отдельные каналы для длинных аниме-реплик способностей (не крадут SFX-пул)
+	for i in range(3):
+		var v := AudioStreamPlayer.new()
+		add_child(v)
+		_voice_players.append(v)
 	load_settings()
 	apply_keybinds()
 
@@ -108,12 +114,16 @@ func _load_stream(audio_name: String, loop: bool) -> AudioStream:
 		return _cache[key]
 	if _missing.has(audio_name):
 		return null
-	var path := AUDIO_DIR + audio_name + ".wav"
-	if not ResourceLoader.exists(path):
+	var st: AudioStream = null
+	for ext in [".wav", ".mp3", ".ogg"]:
+		var path: String = AUDIO_DIR + audio_name + ext
+		if ResourceLoader.exists(path):
+			st = load(path)
+			break
+	if st == null:
 		_missing[audio_name] = true
-		push_warning("AudioManager: не найден файл " + path)
+		push_warning("AudioManager: не найден файл " + AUDIO_DIR + audio_name + ".*")
 		return null
-	var st: AudioStream = load(path)
 	if loop and st is AudioStreamWAV:
 		var wav: AudioStreamWAV = st
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -168,14 +178,37 @@ func play_sfx(audio_name: String, volume_db := 0.0, pitch := 1.0) -> void:
 		var idx := (_sfx_next + i) % _sfx_players.size()
 		if not _sfx_players[idx].playing:
 			p = _sfx_players[idx]
-			_sfx_next = idx + 1
+			_sfx_next = (idx + 1) % _sfx_players.size()
 			break
 	if p == null:
-		p = _sfx_players[_sfx_next]
+		p = _sfx_players[_sfx_next % _sfx_players.size()]
 		_sfx_next = (_sfx_next + 1) % _sfx_players.size()
 	p.stream = st
 	p.volume_db = _vol_to_db(sfx_volume) + volume_db
 	p.pitch_scale = clampf(pitch * randf_range(0.95, 1.06), 0.4, 2.5)
+	p.play()
+
+
+## Проигрывает длинную аниме-реплику способности (mp3/wav) без искажения высоты.
+## Использует отдельные голосовые каналы, чтобы не обрывать короткие SFX.
+func play_voice(audio_name: String, volume_db := -3.0) -> void:
+	if audio_name == "":
+		return
+	var st := _load_stream(audio_name, false)
+	if st == null:
+		return
+	var p: AudioStreamPlayer = null
+	for v in _voice_players:
+		if not v.playing:
+			p = v
+			break
+	if p == null:
+		# все каналы заняты — переиспользуем первый (самый старый)
+		p = _voice_players[0]
+		p.stop()
+	p.stream = st
+	p.volume_db = _vol_to_db(sfx_volume) + volume_db
+	p.pitch_scale = 1.0
 	p.play()
 
 

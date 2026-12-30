@@ -52,8 +52,27 @@ func show_choices(choices: Array) -> void:
 func _card(ch: Dictionary) -> Button:
 	var id: String = ch.id
 	var u: Dictionary = GameData.upgrades[id]
+	var rarity := String(u.get("rarity", "common"))
+	var rcol: Color = GameData.RARITY_COLORS.get(rarity, Color(0.78, 0.82, 0.9))
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(240, 250)
+	b.custom_minimum_size = Vector2(240, 268)
+	# рамка карточки в цвете редкости
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.075, 0.08, 0.125, 0.97)
+	sb.border_color = rcol
+	sb.set_border_width_all(3 if rarity != "common" else 2)
+	sb.set_corner_radius_all(7)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	var sbh: StyleBoxFlat = sb.duplicate()
+	sbh.bg_color = Color(0.12, 0.125, 0.19, 0.98)
+	sbh.border_color = rcol.lerp(Color.WHITE, 0.35)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sbh)
+	b.add_theme_stylebox_override("pressed", sbh)
+	b.add_theme_stylebox_override("focus", sbh)
 	var vb := VBoxContainer.new()
 	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -71,10 +90,18 @@ func _card(ch: Dictionary) -> Button:
 	tc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tc.add_child(tex)
 	vb.add_child(tc)
+	var rar := Label.new()
+	rar.text = String(GameData.RARITY_NAMES.get(rarity, ""))
+	rar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rar.add_theme_font_size_override("font_size", 12)
+	rar.add_theme_color_override("font_color", rcol.lerp(Color.WHITE, 0.25))
+	rar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(rar)
 	var nm := Label.new()
 	nm.text = u.name
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.add_theme_font_size_override("font_size", 19)
+	nm.add_theme_color_override("font_color", rcol.lerp(Color.WHITE, 0.55))
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(nm)
 	var lv := Label.new()

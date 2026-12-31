@@ -14,6 +14,8 @@ const SummonScript := preload("res://scripts/summon.gd")
 const StandScript := preload("res://scripts/stand.gd")
 const FlyLineScript := preload("res://scripts/fly_line.gd")
 const StatueScript := preload("res://scripts/statue.gd")
+const PauseMenuScript := preload("res://scripts/pause_menu.gd")
+const TouchScript := preload("res://scripts/touch_controls.gd")
 
 var player: Node2D
 var enemies: Array = []
@@ -40,6 +42,15 @@ var enemy_slow_factor := 0.5
 var stand_node: Node2D = null
 var _pending_knives: Array = []
 var _stop_overlay: ColorRect
+## Пауза забега (Esc / кнопка на экране).
+var paused_by_user := false
+## «Космическая локация» Диаволо: пол-космос + маленькая платформа под героем.
+var _cosmic_alpha := 0.0
+var _cosmic_ground: Sprite2D
+var _cosmic_platform: Sprite2D
+var _props: Array = []
+var _pause_menu: CanvasLayer
+var _touch: CanvasLayer
 
 var _pending_levels := 0
 var _choosing := false
@@ -103,6 +114,7 @@ func _ready() -> void:
 	_camera.make_current()
 
 	_vignette = _build_vignette()
+	_build_cosmic()
 
 	_hud = CanvasLayer.new()
 	_hud.set_script(HudScript)
@@ -120,6 +132,20 @@ func _ready() -> void:
 
 	AudioManager.play_music(loc.music)
 	say(player.global_position, loc.name, Color(1, 0.95, 0.7))
+
+	# --- пауза (Esc / кнопка на экране телефона)
+	_pause_menu = CanvasLayer.new()
+	_pause_menu.set_script(PauseMenuScript)
+	add_child(_pause_menu)
+	_pause_menu.resume_pressed.connect(func() -> void: _set_paused(false))
+	_pause_menu.restart_pressed.connect(_restart)
+	_pause_menu.menu_pressed.connect(_to_menu)
+	# --- тач-управление (только на устройствах с сенсорным экраном)
+	if DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"):
+		_touch = CanvasLayer.new()
+		_touch.set_script(TouchScript)
+		add_child(_touch)
+		_touch.setup(self, player)
 
 
 
@@ -195,8 +221,10 @@ func _add_prop(prop_name: String, pos: Vector2, sc: float, alpha: float, rot := 
 	s.scale = Vector2(sc, sc)
 	s.rotation = rot
 	s.modulate = Color(tint.r, tint.g, tint.b, alpha)
+	s.set_meta("base_alpha", alpha)
 	s.z_index = -6
 	_world.add_child(s)
+	_props.append(s)
 	return s
 
 
@@ -299,6 +327,152 @@ func _make_vignette_texture() -> ImageTexture:
 
 
 
+## «Космическая локация» Диаволо: пол арены становится звёздным космосом,
+## а под героем появляется маленькая парящая платформа.
+func _build_cosmic() -> void:
+	_cosmic_ground = Sprite2D.new()
+	_cosmic_ground.texture = _make_cosmic_texture()
+	_cosmic_ground.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	_cosmic_ground.centered = false
+	_cosmic_ground.position = Vector2.ZERO
+	_cosmic_ground.region_enabled = true
+	_cosmic_ground.region_rect = Rect2(0, 0, GameData.ARENA_SIZE / 4.0, GameData.ARENA_SIZE / 4.0)
+	_cosmic_ground.scale = Vector2(4, 4)
+	_cosmic_ground.z_index = -19
+	_cosmic_ground.modulate = Color(1, 1, 1, 0.0)
+	add_child(_cosmic_ground)
+	_cosmic_platform = Sprite2D.new()
+	_cosmic_platform.texture = _make_platform_texture()
+	_cosmic_platform.scale = Vector2(1.05, 1.05)
+	_cosmic_platform.z_index = -3
+	_cosmic_platform.modulate = Color(1, 1, 1, 0.0)
+	_cosmic_platform.visible = false
+	add_child(_cosmic_platform)
+
+
+## Процедурная бесшовная (тайлится) текстура космоса: туманности и звёзды.
+func _make_cosmic_texture() -> ImageTexture:
+	var size := 256
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.025, 0.02, 0.07))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1337
+	var neb_colors := [Color(0.45, 0.2, 0.75), Color(0.2, 0.45, 0.85),
+		Color(0.8, 0.25, 0.6), Color(0.2, 0.7, 0.75)]
+	for i in range(16):
+		var cx := rng.randi_range(0, size - 1)
+		var cy := rng.randi_range(0, size - 1)
+		var r := rng.randi_range(22, 52)
+		var col: Color = neb_colors[rng.randi() % neb_colors.size()]
+		var a := rng.randf_range(0.10, 0.24)
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var d2 := float(x * x + y * y) / float(r * r)
+				if d2 > 1.0:
+					continue
+				var px := (cx + x + size) % size
+				var py := (cy + y + size) % size
+				img.set_pixel(px, py, img.get_pixel(px, py).lerp(col, (1.0 - d2) * (1.0 - d2) * a))
+	# звёзды (яркие — с крестом)
+	for i in range(260):
+		var sx := rng.randi_range(0, size - 1)
+		var sy := rng.randi_range(0, size - 1)
+		var b := rng.randf_range(0.35, 1.0)
+		var sc := Color(0.9, 0.95, 1.0) if rng.randf() < 0.75 else Color(1.0, 0.9, 0.75)
+		img.set_pixel(sx, sy, img.get_pixel(sx, sy).lerp(sc, b))
+		if b > 0.93:
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var nx: int = (sx + o.x + size) % size
+				var ny: int = (sy + o.y + size) % size
+				img.set_pixel(nx, ny, img.get_pixel(nx, ny).lerp(sc, b * 0.45))
+	return ImageTexture.create_from_image(img)
+
+
+## Процедурная текстура «парящей в космосе» каменной платформы.
+func _make_platform_texture() -> ImageTexture:
+	var w := 320
+	var h := 150
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var cx := float(w) * 0.5
+	var cy := float(h) * 0.5
+	var rx := 146.0
+	var ry := 52.0
+	for y in range(h):
+		for x in range(w):
+			var nx := (float(x) - cx) / rx
+			var ny := (float(y) - cy) / ry
+			var d := sqrt(nx * nx + ny * ny)
+			var top := clampf((cy - float(y)) / ry, -1.0, 1.0)
+			if d <= 1.0:
+				var edge := clampf((1.0 - d) * 4.0, 0.0, 1.0)
+				var base := Color(0.30, 0.32, 0.44).lerp(Color(0.55, 0.58, 0.75),
+					clampf(0.5 + 0.5 * top, 0.0, 1.0))
+				var vein := 0.5 + 0.5 * sin(float(x) * 0.11 + sin(float(y) * 0.23) * 2.0)
+				base = base.lerp(Color(0.42, 0.4, 0.62), vein * 0.25)
+				if top < -0.35:
+					base = base.lerp(Color(0.12, 0.12, 0.2), clampf((-0.35 - top) * 1.6, 0.0, 0.75))
+				elif top > 0.55:
+					base = base.lerp(Color(0.8, 0.86, 1.0), clampf((top - 0.55) * 1.6, 0.0, 0.6))
+				img.set_pixel(x, y, Color(base.r, base.g, base.b, edge))
+			else:
+				var g := clampf(1.0 - (d - 1.0) * 2.2, 0.0, 1.0)
+				if g > 0.0:
+					img.set_pixel(x, y, Color(0.45, 0.65, 1.0, g * g * 0.20))
+	return ImageTexture.create_from_image(img)
+
+
+## Плавно включает/выключает космический пол, платформу и прячет декор (замедление Диаволо).
+func _apply_cosmic() -> void:
+	if _cosmic_ground != null:
+		_cosmic_ground.modulate = Color(1, 1, 1, _cosmic_alpha)
+	for p in _props:
+		if is_instance_valid(p):
+			p.modulate.a = float(p.get_meta("base_alpha", 1.0)) * (1.0 - _cosmic_alpha)
+	if _cosmic_platform != null:
+		if _cosmic_alpha > 0.01 and is_instance_valid(player):
+			if not _cosmic_platform.visible:
+				_cosmic_platform.global_position = player.global_position + Vector2(0, 34)
+			_cosmic_platform.visible = true
+			_cosmic_platform.modulate = Color(1, 1, 1, _cosmic_alpha)
+		elif _cosmic_alpha <= 0.01:
+			_cosmic_platform.visible = false
+
+
+# ------------------------------------------------------------- пауза
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		if over or _choosing:
+			return
+		get_viewport().set_input_as_handled()
+		_toggle_pause()
+
+
+## Переключает паузу забега (Esc или кнопка на экране телефона).
+func _toggle_pause() -> void:
+	if over or _choosing:
+		return
+	_set_paused(not paused_by_user)
+
+
+func _set_paused(p: bool) -> void:
+	if over:
+		return
+	if p and _choosing:
+		return
+	paused_by_user = p
+	get_tree().paused = p
+	AudioManager.set_game_paused(p)
+	AudioManager.play_sfx("sfx_ui", -8.0 if p else -10.0, 0.9 if p else 1.15)
+	if _pause_menu != null:
+		if p:
+			_pause_menu.open()
+		else:
+			_pause_menu.close()
+	if _touch != null:
+		_touch.visible = not p
+
+
 # ------------------------------------------------------------- основной цикл
 func _physics_process(delta: float) -> void:
 	if over:
@@ -321,6 +495,11 @@ func _physics_process(delta: float) -> void:
 		_spawn_timer = _spawn_interval()
 		_spawn_batch()
 	_update_shake(delta)
+	# платформа в космосе следует за героем (замедление времени Диаволо)
+	if _cosmic_platform != null and _cosmic_platform.visible and is_instance_valid(player):
+		var want_pos: Vector2 = player.global_position + Vector2(0, 34)
+		_cosmic_platform.global_position = _cosmic_platform.global_position.lerp(want_pos,
+			clampf(delta * 9.0, 0.0, 1.0))
 
 
 ## Интервал спавна: в начале мобы появляются редко, дальше — всё чаще (плавно).
@@ -329,11 +508,11 @@ func _spawn_interval() -> float:
 	return lerpf(3.2, 1.85, pow(k, 1.5))
 
 
-## Сила «волны» спавна: 1 в начале, 2 (с 70 с), 3 (со 125 с).
+## Сила «волны» спавна: 1 в начале, 2 (со 140 с), 3 (с 250 с) — растянуто под босса на 5:00.
 func _spawn_batch_size() -> int:
-	if time < 70.0:
+	if time < 140.0:
 		return 1
-	if time < 125.0:
+	if time < 250.0:
 		return 2
 	return 3
 
@@ -477,6 +656,11 @@ func _update_time_fx(delta: float) -> void:
 		var c: Color = _stop_overlay.color
 		c.a = move_toward(c.a, target_a, delta * 1.6)
 		_stop_overlay.color = c
+	# «космическая локация» Диаволо: пока идёт замедление — фон космоса и платформа
+	var cosmic_target := 1.0 if enemy_slow_time > 0.0 else 0.0
+	if _cosmic_alpha != cosmic_target:
+		_cosmic_alpha = move_toward(_cosmic_alpha, cosmic_target, delta * 1.5)
+		_apply_cosmic()
 
 
 ## Пассивные эффекты карточек: «Метеоритный дождь» (легендарная).
@@ -577,8 +761,9 @@ func spawn_enemy_at(id: String, pos: Vector2) -> Node2D:
 	pos.y = clampf(pos.y, 40.0, GameData.ARENA_SIZE - 40.0)
 	var e := Node2D.new()
 	e.set_script(EnemyScript)
-	var hp_scale := 1.0 + time / 90.0 * 0.30
-	var dmg_scale := 1.0 + time / 150.0 * 0.25
+	# рост силы мобов растянут вдвое: босс теперь приходит на 5-й минуте
+	var hp_scale := 1.0 + time / 180.0 * 0.30
+	var dmg_scale := 1.0 + time / 300.0 * 0.25
 	e.setup(self, player, id, hp_scale, dmg_scale)
 	e.global_position = pos
 	_enemies_root.add_child(e)
@@ -1101,7 +1286,7 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 				sm = 1.0 + (sm - 1.0) * (0.4 + 1.4 * f)
 				hb = hb * (0.4 + 1.4 * f)
 				extra_txt = " · %s" % pl.day_label()
-			pl.apply_buff(dm, sm, float(ab.get("duration", 6.0)), hb)
+			pl.apply_buff(dm, sm, float(ab.get("duration", 6.0)), hb, bool(ab.get("grow_body", false)))
 			AudioManager.play_sfx(ab.get("sfx", "sfx_cast"), -4.0)
 			spawn_vfx("burst", {"pos": pp, "color": col, "radius": 120.0, "width": 9.0, "life": 0.5})
 			say(pp, "%s +%d%% урона%s" % [String(ab.name), int((dm - 1.0) * 100.0), extra_txt], col)
@@ -1219,13 +1404,16 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 			spawn_vfx("flash", {"pos": pp + dir * 30.0, "color": col, "angle": dir.angle(),
 				"radius": 92.0, "life": 0.32})
 		"time_stop":
+			# активация способности синхронна со звуком таймстопа: звук и заморозка — в один кадр
+			AudioManager.play_sfx(ab.get("sfx", "sfx_timestop"), -1.0, 1.0, true)
 			_stop_time(float(ab.get("duration", 3.0)))
-			AudioManager.play_sfx("sfx_wryyy", -3.0, 1.0)
+			AudioManager.play_sfx("sfx_wryyy", -3.0, 1.0, true)
 			say(pp, "ZA WARUDO! Время остановлено!", col)
 		"time_stop_knives":
+			AudioManager.play_sfx(ab.get("sfx", "sfx_timestop"), -3.0, 1.0, true)
 			_stop_time(float(ab.get("duration", 3.0)))
 			_spawn_pending_knives(int(ab.get("count", 12)), dmg, col)
-			AudioManager.play_sfx("sfx_wryyy", -4.0, 1.05)
+			AudioManager.play_sfx("sfx_wryyy", -4.0, 1.05, true)
 			say(pp, "ZA WARUDO! Ножи уже в воздухе…", col)
 		"steamroller":
 			var starget := _cluster_center()
@@ -1424,6 +1612,12 @@ func _end(win: bool) -> void:
 		return
 	over = true
 	result = "win" if win else "lose"
+	paused_by_user = false
+	if _pause_menu != null:
+		_pause_menu.close()
+	if _touch != null:
+		_touch.visible = false
+	AudioManager.set_game_paused(false)
 	get_tree().paused = true
 	if _levelup != null and _levelup.has_method("hide_choices"):
 		_levelup.hide_choices()
@@ -1478,11 +1672,18 @@ func _end(win: bool) -> void:
 
 
 func _restart() -> void:
+	paused_by_user = false
+	AudioManager.set_game_paused(false)
+	AudioManager.stop_voices()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
 func _to_menu() -> void:
+	paused_by_user = false
+	AudioManager.set_game_paused(false)
+	AudioManager.stop_voices()
+	AudioManager.stop_music()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 

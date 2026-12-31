@@ -5,7 +5,10 @@ extends Node
 const BASE_SPEED := 150.0
 const ARENA_SIZE := 3600.0
 const RUN_TIME := 600.0
-const BOSS_TIME := 150.0
+## Босс появляется на 5-й минуте: забег заканчивается победой после боя с боссом.
+const BOSS_TIME := 300.0
+## Длительность реплики домена Сукуны (vo_sukuna_domain.mp3) — атака идёт весь звук.
+const SUKUNA_DOMAIN_TIME := 11.62
 
 var selected_class := "warrior"
 var selected_location := ""      # "" -> случайная при старте забега
@@ -143,8 +146,8 @@ var characters := {
 			{"name": "Разрез по вертикали", "desc": "Тонкая вертикальная линия-разрез бьёт вперёд.", "cd": 3.2, "icon": "icon_cleave_v",
 				"kind": "beam", "dmg": 64, "length": 420, "width": 46, "thin": true, "knock": 30, "color": C_RED,
 				"sfx": "sfx_cleave"},
-			{"name": "Расширение территории: Гробница зла", "desc": "Появляется храм, и вся территория вокруг режется тонкими линиями 6 секунд.", "cd": 24.0,
-				"icon": "icon_shrine", "kind": "zone", "radius": 300, "duration": 6.0, "tick": 0.4, "dmg": 28,
+			{"name": "Расширение территории: Гробница зла", "desc": "Появляется храм, и вся территория вокруг режется тонкими линиями, пока звучит домен (~11 секунд).", "cd": 24.0,
+				"icon": "icon_shrine", "kind": "zone", "radius": 300, "duration": SUKUNA_DOMAIN_TIME, "tick": 0.775, "dmg": 28, "voice_zone": true,
 				"follow": true, "auto_slash": true, "shrine": true, "thin_cuts": true, "color": C_RED,
 				"sfx": "sfx_shrine", "voice": "vo_sukuna_domain"},
 			{"name": "Стена разрезов", "desc": "Стена-сетка из тонких разрезов движется вперёд.", "cd": 8.0, "icon": "icon_wall",
@@ -195,9 +198,9 @@ var characters := {
 				"color": C_GOLD, "sfx": "sfx_fireball"},
 			{"name": "Выпад огненной рукой", "desc": "Рывок с огненным ударом.", "cd": 8.0, "icon": "icon_sun_punch",
 				"kind": "dash_strike", "dist": 270, "width": 95, "dmg": 78, "color": C_ORANGE, "sfx": "sfx_fireball"},
-			{"name": "Благословение Солнца", "desc": "Сила растёт тем больше, чем ближе игровое время к полудню.",
+			{"name": "Благословение Солнца", "desc": "Сила растёт тем больше, чем ближе игровое время к полудню. Тело Эсканора наливается силой и растёт.",
 				"cd": 20.0, "icon": "icon_sun_buff", "kind": "buff", "duration": 9.0, "dmg_mult": 1.25,
-				"speed_mult": 1.2, "hp_bonus": 25, "time_scaled": true, "color": C_GOLD,
+				"speed_mult": 1.2, "hp_bonus": 25, "time_scaled": true, "grow_body": true, "color": C_GOLD,
 				"sfx": "sfx_cast", "voice": "vo_escanor_bless"},
 		],
 	},
@@ -329,9 +332,9 @@ var characters := {
 				"color": C_CRIMSON, "sfx": "sfx_timeskip", "voice": "vo_diavolo_skip"},
 			{"name": "Неуязвимость", "desc": "5 секунд Диаволо не получает урона.", "cd": 16.0, "icon": "icon_invuln",
 				"kind": "invuln", "duration": 5.0, "needs_stand": true, "color": C_CRIMSON, "sfx": "sfx_infinity"},
-			{"name": "Замедление времени", "desc": "Враги двигаются вдвое медленнее 8 секунд.", "cd": 14.0, "icon": "icon_slow",
-				"kind": "global_slow", "duration": 8.0, "slow": 0.5, "needs_stand": true, "color": C_CRIMSON,
-				"sfx": "sfx_timeskip", "voice": "vo_diavolo_slow"},
+			{"name": "Замедление времени", "desc": "Враги двигаются вчетверо медленнее 8 секунд. Вокруг — космос с маленькой платформой, но Диаволо движется как обычно.", "cd": 14.0, "icon": "icon_slow",
+				"kind": "global_slow", "duration": 8.0, "slow": 0.25, "needs_stand": true, "color": C_CRIMSON,
+				"cosmic": true, "sfx": "sfx_timeskip", "voice": "vo_diavolo_slow"},
 			{"name": "Смена личности: Доппио", "desc": "Диаволо становится Доппио: 5 секунд враги не атакуют.", "cd": 16.0,
 				"icon": "icon_doppio", "kind": "doppio", "duration": 5.0, "needs_stand": true, "color": C_VIOLET,
 				"sfx": "sfx_cast", "voice": "vo_diavolo_doppio"},

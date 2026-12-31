@@ -46,6 +46,24 @@ func _ready() -> void:
 			print("SHOT saved ", out_path, " ", mimg.get_size())
 		get_tree().quit()
 		return
+	# режим "pause": открыть экран паузы забега
+	if cls == "pause":
+		GameData.selected_class = "warrior"
+		GameData.selected_location = "forest"
+		var g3 = load("res://scenes/game.tscn").instantiate()
+		add_child(g3)
+		for i in range(20):
+			await get_tree().physics_frame
+		g3._set_paused(true)
+		for i in range(20):
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var pimg: Image = get_viewport().get_texture().get_image()
+		if pimg != null:
+			pimg.save_png(out_path)
+			print("SHOT saved ", out_path, " ", pimg.get_size())
+		get_tree().quit()
+		return
 	# режим "levelup": показать экран выбора карточек (обычные уже взяты — видны редкие+)
 	if cls == "levelup":
 		GameData.selected_class = "warrior"
@@ -126,6 +144,9 @@ func _ready() -> void:
 		g.player._cast_left = 0.001
 	g.player.dash_cd = 0.0
 	for i in range(8):
+		await get_tree().physics_frame
+	# дать эффектам способности устояться (космос Диаволо, рост мышц Эсканора и т.п.)
+	for i in range(70):
 		await get_tree().physics_frame
 	g.player._try_dash(Vector2(1, -0.2))
 	for i in range(10):

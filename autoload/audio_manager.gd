@@ -26,6 +26,12 @@ var keybinds := {
 var _music_players: Array = []
 var _sfx_players: Array = []
 var _voice_players: Array = []
+## Фокус на реплику: пока > 0, музыка и звуки игры приглушены (слышны только реплики).
+var voice_focus_time := 0.0
+## Короткое «заглушение» SFX на время способности без реплики (музыка не трогается).
+var sfx_mute_time := 0.0
+var _duck := 1.0              # 0..1 плавный коэффициент громкости музыки/SFX
+var _paused := false
 var _cur := 0
 var _cur_name := ""
 var _cache := {}
@@ -92,7 +98,14 @@ func reset_keybinds() -> void:
 
 
 func _process(delta: float) -> void:
-	var target := _vol_to_db(music_volume)
+	if voice_focus_time > 0.0:
+		voice_focus_time = maxf(0.0, voice_focus_time - delta)
+	if sfx_mute_time > 0.0:
+		sfx_mute_time = maxf(0.0, sfx_mute_time - delta)
+	# плавно глушим музыку, пока звучит реплика способности
+	var duck_target := 0.0 if voice_focus_time > 0.0 else 1.0
+	_duck = move_toward(_duck, duck_target, delta * 7.0)
+	var target := _vol_to_db(music_volume * _duck)
 	for i in range(_music_players.size()):
 		var p: AudioStreamPlayer = _music_players[i]
 		var want := target if i == _cur else -80.0
@@ -100,6 +113,37 @@ func _process(delta: float) -> void:
 			p.volume_db = move_toward(p.volume_db, want, delta * 62.0)
 			if p.volume_db <= -79.0 and p.playing and i != _cur:
 				p.stop()
+
+
+## Глушит музыку и звуки игры на dur секунд — чтобы было слышно реплику способности.
+func voice_focus(dur: float) -> void:
+	voice_focus_time = maxf(voice_focus_time, dur)
+
+
+## Глушит только звуки игры (SFX) на dur секунд — для способностей без реплики.
+func sfx_mute(dur: float) -> void:
+	sfx_mute_time = maxf(sfx_mute_time, dur)
+
+
+## Длительность аудиофайла в секундах (0, если файла нет).
+func voice_length(audio_name: String) -> float:
+	var st := _load_stream(audio_name, false)
+	return st.get_length() if st != null else 0.0
+
+
+## Пауза забега: замораживает музыку, звуки и реплики, не сбрасывая позицию.
+func set_game_paused(p: bool) -> void:
+	_paused = p
+	for arr in [_music_players, _sfx_players, _voice_players]:
+		for pl in arr:
+			pl.stream_paused = p
+
+
+## Обрывает все реплики (например, при выходе из забега в меню).
+func stop_voices() -> void:
+	for v in _voice_players:
+		v.stop()
+	voice_focus_time = 0.0
 
 
 func _vol_to_db(v: float) -> float:
@@ -157,6 +201,7 @@ func play_music(audio_name: String) -> void:
 func stop_music() -> void:
 	_cur_name = ""
 	_cur = -1
+	voice_focus_time = 0.0
 
 
 func current_music() -> String:
@@ -164,7 +209,11 @@ func current_music() -> String:
 
 
 ## Проигрывает короткий звук. pitch — множитель высоты (небольшой рандом для живости).
-func play_sfx(audio_name: String, volume_db := 0.0, pitch := 1.0) -> void:
+## force = true — играет даже во время «фокуса на реплику» (важные звуки способностей).
+func play_sfx(audio_name: String, volume_db := 0.0, pitch := 1.0, force := false) -> void:
+	# пока игрок «в способности» — звуки игры молчат, чтобы было слышно реплику
+	if not force and (voice_focus_time > 0.0 or sfx_mute_time > 0.0):
+		return
 	# не даём одному и тому же звуку спамиться чаще, чем раз в 40 мс
 	var now := Time.get_ticks_msec()
 	if _last_sfx.has(audio_name) and now - int(_last_sfx[audio_name]) < 40:
@@ -210,6 +259,8 @@ func play_voice(audio_name: String, volume_db := -3.0) -> void:
 	p.volume_db = _vol_to_db(sfx_volume) + volume_db
 	p.pitch_scale = 1.0
 	p.play()
+	# пока звучит реплика — музыка и звуки игры приглушены
+	voice_focus(st.get_length() + 0.15)
 
 
 func set_music_volume(v: float) -> void:

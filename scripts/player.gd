@@ -97,6 +97,13 @@ var persona := ""
 var persona_time := 0.0
 ## Прицел для ботов баланс-теста (Vector2.ZERO — обычный прицел по мыши).
 var aim_override := Vector2.ZERO
+## Тач-управление (Android): вектор движения с левого джойстика и прицел с правого.
+var touch_move := Vector2.ZERO
+var touch_aim := Vector2.ZERO
+var use_touch := false
+## «Благословение Солнца» Эсканора: мышцы растут, пока активен бафф (0..1).
+var muscle := 0.0
+var _grow_body := false
 
 var _atk_timer := 0.0
 var _face := 1.0
@@ -252,12 +259,18 @@ func _tick_timers(delta: float) -> void:
 		if _buff_time <= 0.0:
 			buff_dmg = 1.0
 			buff_speed = 1.0
+			_grow_body = false
 			# временный бонус HP (например, «Благословение Солнца») снимается вместе с баффом
 			if _buff_hp_bonus > 0.0:
 				max_hp = maxf(1.0, max_hp - _buff_hp_bonus)
 				_buff_hp_bonus = 0.0
 				hp = minf(hp, max_hp)
 				hp_changed.emit(hp, max_hp)
+	# Эсканор: пока бафф «Благословения Солнца» активен — тело и мускулатура растут
+	var muscle_target := 1.0 if (_buff_time > 0.0 and _grow_body) else 0.0
+	muscle = move_toward(muscle, muscle_target, delta * 1.5)
+	if _shadow != null:
+		_shadow.scale = Vector2(1.0 + 0.22 * muscle, 1.0 + 0.22 * muscle)
 	if _hurt_flash > 0.0:
 		_hurt_flash -= delta
 	if regen > 0.0 and hp < max_hp:
@@ -269,7 +282,7 @@ func _tick_timers(delta: float) -> void:
 
 
 func _tick_movement(delta: float) -> void:
-	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var dir := _move_vector()
 	var speed := GameData.BASE_SPEED * float(data.speed) * move_mult * buff_speed
 	var casting := _cast_left > 0.0
 
@@ -284,9 +297,9 @@ func _tick_movement(delta: float) -> void:
 		if _dash_strike:
 			_dash_damage_check()
 		# сжатие/растяжение спрайта во время рывка
-		_sprite.scale = Vector2(0.74 * 1.16, 0.74 * 0.84)
+		_sprite.scale = _body_scale(1.16, 0.84)
 		if _dash_left <= 0.0:
-			_sprite.scale = Vector2(0.74, 0.74)
+			_sprite.scale = _body_scale()
 			_dash_strike = false  # ВАЖНО: сбрасываем, иначе Q-рывок перестаёт работать
 	else:
 		if dir.length() > 0.0 and not casting:
@@ -332,14 +345,14 @@ func _tick_anim(delta: float) -> void:
 	if _cast_left > 0.0:
 		_set_frame(F_CAST)
 		var k := 1.0 - clampf(_cast_left / maxf(_cast_total, 0.01), 0.0, 1.0)
-		_sprite.scale = Vector2(0.74, 0.74) * (1.0 + 0.10 * k)
+		_sprite.scale = _body_scale() * (1.0 + 0.10 * k)
 		return
 	if _dash_left > 0.0:
 		_walk_t += delta
 		_set_frame(int(_walk_t * 16.0) % 4)
 		return
-	_sprite.scale = Vector2(0.74, 0.74)
-	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	_sprite.scale = _body_scale()
+	var dir := _move_vector()
 	if _atk_anim > 0.0:
 		_set_frame(F_ATK_A if _atk_anim > _atk_anim_total * 0.5 else F_ATK_B)
 	elif _dash_left > 0.0 or dir.length() > 0.05:
@@ -347,6 +360,18 @@ func _tick_anim(delta: float) -> void:
 		_set_frame(int(_walk_t * 11.0) % 4)
 	else:
 		_set_frame(F_IDLE)
+
+
+## Вектор движения: с клавиатуры или с тач-джойстика (Android).
+func _move_vector() -> Vector2:
+	if use_touch:
+		return touch_move.limit_length(1.0) if touch_move.length() > 0.12 else Vector2.ZERO
+	return Input.get_vector("move_left", "move_right", "move_up", "move_down")
+
+
+## Базовый масштаб спрайта героя с учётом «роста мышц» (Эсканор, «Благословение Солнца»).
+func _body_scale(x_mul := 1.0, y_mul := 1.0) -> Vector2:
+	return Vector2(0.74 * x_mul, 0.74 * y_mul) * Vector2(1.0 + 0.16 * muscle, 1.0 + 0.30 * muscle)
 
 
 func _set_frame(f: int) -> void:
@@ -569,6 +594,12 @@ func _try_ability(i: int) -> void:
 	if windup < 0.0:
 		windup = float(CAST_TIME.get(String(ab.get("kind", "")), 0.2))
 	windup = maxf(windup, 0.08)
+	# на время способности звуки игры молчат, а если есть реплика — приглушается и музыка
+	var vname := String(ab.get("voice", ""))
+	if vname != "":
+		AudioManager.voice_focus(windup + AudioManager.voice_length(vname) + 0.2)
+	else:
+		AudioManager.sfx_mute(windup + 0.35)
 	var col: Color = ab.get("color", Color(1, 1, 1))
 	_cast_idx = i
 	_cast_left = windup
@@ -634,6 +665,14 @@ func body_texture() -> Texture2D:
 func _mouse_vec() -> Vector2:
 	if aim_override != Vector2.ZERO:
 		return aim_override
+	if use_touch:
+		# правый джойстик — прицел; если он отпущен, целимся в ближайшего врага
+		if touch_aim.length() > 0.25:
+			return touch_aim
+		var tgt := _nearest_enemy(430.0)
+		if tgt != null:
+			return tgt.global_position - global_position
+		return Vector2.ZERO
 	var m := get_global_mouse_position() - global_position
 	if m.length() < 0.0001:
 		return Vector2.ZERO
@@ -723,10 +762,12 @@ func heal(amount: float) -> void:
 	hp_changed.emit(hp, max_hp)
 
 
-func apply_buff(dmg_mult_v: float, speed_mult_v: float, duration: float, hp_bonus := 0.0) -> void:
+func apply_buff(dmg_mult_v: float, speed_mult_v: float, duration: float, hp_bonus := 0.0,
+		grow_body := false) -> void:
 	buff_dmg = maxf(buff_dmg, dmg_mult_v)
 	buff_speed = maxf(buff_speed, speed_mult_v)
 	_buff_time = maxf(_buff_time, duration)
+	_grow_body = grow_body
 	if hp_bonus > 0.0:
 		# бонус HP действует только пока активен бафф (не копится навсегда)
 		if _buff_hp_bonus > 0.0:

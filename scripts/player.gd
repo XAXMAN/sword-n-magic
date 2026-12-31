@@ -22,7 +22,7 @@ const CAST_TIME := {
 	"wall": 0.28, "dash_strike": 0.30, "pull_target": 0.26, "shield": 0.22, "buff": 0.34,
 	"summon": 0.40, "clone": 0.30, "teleport_strike": 0.28, "multi_slash": 0.36,
 	"global_dot": 0.55, "exec_stream": 0.50, "exec_all": 0.75, "reflect": 0.26, "bankai": 0.85,
-	"cleave_plane": 0.22, "line": 0.36, "time_stop": 0.46, "time_stop_knives": 0.56,
+	"cleave_plane": 0.22, "line": 0.36, "sun_throw": 0.34, "time_stop": 0.46, "time_stop_knives": 0.56,
 	"steamroller": 0.50, "punch_barrage": 0.30, "summon_stand": 0.50, "time_skip": 0.58,
 	"invuln": 0.20, "global_slow": 0.44, "doppio": 0.50,
 }

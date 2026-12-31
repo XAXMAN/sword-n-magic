@@ -14,6 +14,7 @@ const SummonScript := preload("res://scripts/summon.gd")
 const StandScript := preload("res://scripts/stand.gd")
 const FlyLineScript := preload("res://scripts/fly_line.gd")
 const StatueScript := preload("res://scripts/statue.gd")
+const SunScript := preload("res://scripts/sun_throw.gd")
 const PauseMenuScript := preload("res://scripts/pause_menu.gd")
 const TouchScript := preload("res://scripts/touch_controls.gd")
 
@@ -1403,6 +1404,24 @@ func cast_ability(ab: Dictionary, pl: Node2D, _idx: int) -> bool:
 			spawn_vfx("ring", {"pos": pp, "color": col, "radius": 96.0, "width": 9.0, "life": 0.35})
 			spawn_vfx("flash", {"pos": pp + dir * 30.0, "color": col, "angle": dir.angle(),
 				"radius": 92.0, "life": 0.32})
+		"sun_throw":
+			# Эсканор: солнце вспыхивает над головой, затем летит по дуге и взрывается
+			var sun := Node2D.new()
+			sun.set_script(SunScript)
+			sun.setup(self, {"player": pl, "dmg": dmg,
+				"radius": float(ab.get("radius", 150.0)) * am,
+				"range": float(ab.get("range", 520.0)) * am,
+				"spawn_time": float(ab.get("spawn_time", 0.35)),
+				"flight_time": float(ab.get("flight_time", 0.8)),
+				"arc": float(ab.get("arc", 110.0)) * am,
+				"knock": knock,
+				"scale": float(ab.get("scale", 1.3)),
+				"sprite": ab.get("sprite", "sun"), "color": col,
+				"sfx": String(ab.get("sfx", "sfx_fireball"))})
+			_fx_root.add_child(sun)
+			spawn_vfx("ring", {"pos": pp, "color": col, "radius": 96.0, "width": 8.0, "life": 0.4})
+			AudioManager.play_sfx("sfx_cast", -5.0, 1.1)
+			say(pp, String(ab.name), col)
 		"time_stop":
 			# активация способности синхронна со звуком таймстопа: звук и заморозка — в один кадр
 			AudioManager.play_sfx(ab.get("sfx", "sfx_timestop"), -1.0, 1.0, true)

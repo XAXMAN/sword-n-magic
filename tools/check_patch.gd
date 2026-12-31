@@ -68,6 +68,35 @@ func _ready() -> void:
 	g.cast_ability(dio_ab, pl, 0)
 	_ok(g.time_stop_time > before and g.time_stop_time > 2.0,
 		"заморозка Дио включилась синхронно (%.2f c)" % g.time_stop_time)
+	# --- Эсканор, 3-я способность: солнце вспыхивает над головой и летит во врага
+	pl.aim_override = Vector2.RIGHT
+	var target_enemy: Node2D = g.spawn_enemy_at("rat", pl.global_position + Vector2(540, -78))
+	for i in range(2):
+		await get_tree().physics_frame
+	var rat_hp: float = target_enemy.hp
+	pl.ability_cd[2] = 0.0
+	pl._try_ability(2)
+	pl._cast_left = 0.001
+	for i in range(8):
+		await get_tree().physics_frame
+	var sun_node: Node2D = null
+	for ch in g._fx_root.get_children():
+		if ch.get("_phase") == "spawn":
+			sun_node = ch
+			break
+	_ok(sun_node != null, "«Бросок солнца»: солнце появилось (фаза spawn)")
+	if sun_node != null:
+		var above: float = pl.global_position.y - sun_node.global_position.y
+		_ok(above > 40.0, "солнце висит над головой (выше на %.0f px)" % above)
+		for i in range(20):
+			await get_tree().physics_frame
+		_ok(sun_node.get("_phase") == "fly", "солнце брошено (фаза fly)")
+		for i in range(70):
+			await get_tree().physics_frame
+		_ok(not is_instance_valid(sun_node), "солнце взорвалось и исчезло")
+	_ok(not is_instance_valid(target_enemy) or target_enemy.hp < rat_hp,
+		"взрыв солнца ранил врага")
+	pl.aim_override = Vector2.ZERO
 	print("CHECK: done, fails=", fails)
 	g.queue_free()
 	await get_tree().process_frame
